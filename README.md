@@ -1,6 +1,6 @@
 # Ledger — setup guide
 
-**Live demo → LIVE_DEMO_URL_PLACEHOLDER**
+**Live demo → [safihzn.github.io/Ledger](https://safihzn.github.io/Ledger/)**
 
 Runs entirely in your browser, stores everything in `localStorage`, and works without any n8n setup
 (FX-only fallback). Nothing you type is sent anywhere until you configure your own endpoints.
