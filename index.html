@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Ledger — a multi-category investment allocation tracker with live market data.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f6f4ef">
+<title>Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1b1d1f; --paper:#f6f4ef; --paper-2:#eeebe3; --line:#d8d3c6;
+  --accent:#1f6f5c; --accent-soft:#dbe9e2;
+  --warn:#a8472b; --warn-soft:#f1ddd3;
+  --gold:#b8862e; --gold-soft:#f0e6cf;
+  --muted:#6f6a5e;
+  --serif:'Source Serif 4',Georgia,serif;
+  --mono:'JetBrains Mono','SF Mono',Consolas,monospace;
+  --sans:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;}
+#app{max-width:1180px;margin:0 auto;padding:32px 24px 80px;}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;}}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+/* Header */
+.ledger-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--ink);padding-bottom:14px;}
+.ledger-head h1{font-family:var(--serif);font-size:30px;font-weight:600;letter-spacing:-.01em;margin:0;}
+.ledger-head .sub{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:4px;}
+.ledger-head .period{text-align:right;font-family:var(--mono);font-size:11px;color:var(--muted);}
+.ledger-head .period strong{display:block;font-family:var(--serif);font-size:19px;color:var(--ink);font-weight:600;}
+
+/* Tabs */
+.main-tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;}
+.main-tabs::-webkit-scrollbar{display:none;}
+.main-tab{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:12px 18px;cursor:pointer;color:var(--muted);border:none;background:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;flex-shrink:0;transition:color .12s;}
+.main-tab:hover{color:var(--ink);}
+.main-tab.active{color:var(--ink);border-bottom-color:var(--accent);font-weight:600;}
+.sub-tabs{display:flex;margin:0 0 22px;border-bottom:1px solid var(--line);}
+.sub-tab{font-family:var(--mono);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;padding:8px 14px;cursor:pointer;color:var(--muted);border:none;background:none;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .12s;}
+.sub-tab:hover{color:var(--ink);}
+.sub-tab.active{color:var(--ink);border-bottom-color:var(--ink);font-weight:600;}
+.panel{display:none;margin-top:22px;}
+.panel.active{display:block;}
+
+/* Card */
+.card{background:#fff;border:1px solid var(--line);border-radius:3px;padding:20px;margin-bottom:16px;}
+.card-title{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
+
+/* Strip */
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-bottom:20px;border-radius:3px;overflow:hidden;}
+.strip .cell{background:#fff;padding:16px 18px;}
+.strip .cell .lbl{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:6px;}
+.strip .cell .val{font-family:var(--serif);font-size:20px;font-weight:600;line-height:1.2;}
+.strip .cell .val.g{color:var(--accent);}
+.strip .cell .val.r{color:var(--warn);}
+.strip .cell .val.o{color:var(--gold);}
+
+/* Category cards */
+.cat-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-bottom:20px;}
+.cat-card{background:#fff;border:1px solid var(--line);border-radius:3px;padding:18px;cursor:pointer;transition:border-color .15s,box-shadow .15s;}
+.cat-card:hover{border-color:var(--accent);box-shadow:0 2px 8px rgba(0,0,0,.07);}
+.cat-card .cc-name{font-family:var(--serif);font-size:17px;font-weight:600;margin-bottom:1px;}
+.cat-card .cc-meta{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:14px;}
+.cat-card .cc-row{display:flex;justify-content:space-between;font-size:12.5px;padding:5px 0;border-bottom:1px dashed var(--paper-2);}
+.cat-card .cc-row:last-child{border-bottom:none;}
+.cat-card .cc-row .l{color:var(--muted);}
+.cat-card .cc-row .v{font-family:var(--mono);font-weight:600;}
+.cat-card .cc-row .v.rd{color:var(--accent);}
+.cat-card .cc-row .v.dt{color:var(--warn);}
+
+/* Inputs */
+input[type=number],input[type=text],input[type=url],input[type=password],select{font-family:var(--mono);font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink);}
+input[readonly]{opacity:.5;cursor:default;}
+.form-row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px;}
+.field{display:flex;flex-direction:column;gap:4px;}
+.field label{font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;}
+
+/* Buttons */
+button{font-family:var(--sans);font-size:12.5px;font-weight:600;padding:8px 16px;border-radius:3px;border:1px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer;transition:opacity .15s;}
+button:hover:not(:disabled){opacity:.82;}
+button.sec{background:none;color:var(--ink);border-color:var(--line);}
+button.acc{background:var(--accent);border-color:var(--accent);color:#fff;}
+button.dng{background:none;color:var(--warn);border-color:var(--warn-soft);}
+button.sm{padding:5px 10px;font-size:11px;}
+button:disabled{opacity:.35;cursor:not-allowed;}
+
+/* Tables */
+.table-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;}
+th{text-align:left;font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;}
+td{padding:10px;border-bottom:1px solid var(--paper-2);font-size:13px;}
+tr:last-child td{border-bottom:none;}
+td.r,th.r{text-align:right;font-family:var(--mono);}
+.row-acts{display:flex;gap:6px;justify-content:flex-end;}
+
+/* Progress */
+.prog{height:6px;background:var(--paper-2);border-radius:4px;overflow:hidden;margin-top:5px;width:88px;margin-left:auto;}
+.prog-fill{height:100%;background:var(--accent);}
+.prog-fill.over{background:var(--gold);}
+
+/* Badges */
+.badge{font-family:var(--mono);font-size:10px;text-transform:uppercase;padding:2px 7px;border-radius:10px;white-space:nowrap;}
+.badge.opp{background:var(--gold-soft);color:var(--gold);}
+.badge.std{background:var(--paper-2);color:var(--muted);}
+.badge.rdy{background:var(--accent-soft);color:var(--accent);}
+.badge.tkr{background:var(--paper-2);color:var(--ink);font-weight:600;}
+.badge.live{background:var(--accent-soft);color:var(--accent);}
+.badge.stale{background:var(--warn-soft);color:var(--warn);}
+.pill{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.05em;padding:3px 9px;border-radius:20px;background:var(--accent);color:#fff;white-space:nowrap;}
+.pill.dbt{background:var(--warn);}
+
+/* Action list */
+.act-list{display:flex;flex-direction:column;gap:8px;}
+.act-item{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:3px;background:var(--paper);gap:12px;flex-wrap:wrap;}
+.act-item.rdy{border-color:var(--accent);background:var(--accent-soft);}
+.act-item.dbt{border-color:var(--warn);background:var(--warn-soft);}
+.act-item .aname{font-weight:600;}
+.act-item .ameta{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:2px;}
+.act-item .aright{display:flex;align-items:center;gap:10px;flex-shrink:0;}
+
+/* Misc */
+.pct-disp{font-family:var(--mono);font-size:12px;margin-top:10px;padding:8px 10px;border-radius:3px;}
+.pct-disp.ok{background:var(--accent-soft);color:var(--accent);}
+.pct-disp.bad{background:var(--warn-soft);color:var(--warn);}
+.empty{text-align:center;padding:36px 20px;color:var(--muted);font-family:var(--mono);font-size:12px;line-height:1.7;}
+.note{font-size:12px;color:var(--muted);line-height:1.55;}
+.status{font-family:var(--mono);font-size:11.5px;padding:8px 10px;border-radius:3px;margin-top:8px;}
+.status.ok{background:var(--accent-soft);color:var(--accent);}
+.status.bad{background:var(--warn-soft);color:var(--warn);}
+.status.busy{background:var(--paper-2);color:var(--muted);}
+
+/* History */
+.hist-item{border:1px solid var(--line);border-radius:3px;margin-bottom:8px;overflow:hidden;}
+.hist-item summary{cursor:pointer;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;background:var(--paper);list-style:none;gap:12px;}
+.hist-item summary::-webkit-details-marker{display:none;}
+.hist-item .hi-title{font-family:var(--serif);font-weight:600;font-size:15px;}
+.hist-item .hi-meta{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap;}
+.hist-body{padding:2px 16px 14px;font-size:12.5px;}
+.hist-body .hline{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--paper-2);gap:12px;}
+.hist-body .hline:last-child{border-bottom:none;}
+.hist-body .hline .hn{flex:1;}
+.hist-body .hline .hv{font-family:var(--mono);white-space:nowrap;}
+
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(27,29,31,.52);display:none;align-items:center;justify-content:center;z-index:50;padding:20px;}
+.modal-overlay.show{display:flex;}
+.modal{background:#fff;border-radius:4px;padding:28px;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;}
+.modal.wide{max-width:860px;}
+.modal h3{margin:0 0 18px;font-family:var(--serif);font-size:20px;}
+.modal .field{margin-bottom:14px;}
+.modal .field input,.modal .field select{width:100%;}
+.modal-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px;}
+
+/* Income table */
+.inc-tbl{width:100%;border-collapse:collapse;margin:16px 0 12px;}
+.inc-tbl th{text-align:left;font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;}
+.inc-tbl td{padding:10px 8px;border-bottom:1px solid var(--paper-2);vertical-align:middle;}
+.inc-tbl tr:last-child td{border-bottom:none;}
+.inc-tbl .net-val{font-family:var(--serif);font-weight:600;font-size:16px;white-space:nowrap;}
+.inc-tbl input[type=number]{padding:6px 8px;font-size:12px;}
+.inc-tbl select{padding:5px 4px;font-size:11px;}
+
+.cat-hdr{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:4px;font-size:12.5px;font-family:var(--mono);opacity:0;transition:opacity .25s;z-index:100;pointer-events:none;max-width:90vw;text-align:center;}
+.toast.show{opacity:1;}
+
+@media(max-width:680px){
+  .strip{grid-template-columns:repeat(2,1fr);}
+  .cat-cards{grid-template-columns:1fr;}
+  .ledger-head{flex-direction:column;align-items:flex-start;gap:6px;}
+  .inc-tbl input[type=number]{width:75px;}
+  .modal{padding:20px;}
+  #app{padding:20px 14px 60px;}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="ledger-head">
+    <div>
+      <h1>Ledger</h1>
+      <div class="sub">Allocation tracker with live market data</div>
+    </div>
+    <div class="period" id="periodLabel"></div>
+  </div>
+  <div class="main-tabs" id="mainTabs"></div>
+  <div class="panel" id="panel-overview"></div>
+  <div class="panel" id="panel-category"></div>
+  <div class="panel" id="panel-settings"></div>
+</div>
+
+<!-- Income modal -->
+<div class="modal-overlay" id="incomeModal">
+  <div class="modal wide">
+    <h3>Apply monthly income</h3>
+    <div class="form-row" style="align-items:flex-end;gap:14px;">
+      <div class="field">
+        <label>Total investable (&#8362; ILS)</label>
+        <input type="number" id="incomeTotalILS" step="0.01" placeholder="0.00" style="width:180px;">
+      </div>
+      <button id="fetchMarketBtn" class="sec">&#8635; Refresh market data</button>
+    </div>
+    <div id="marketStatus" class="status busy" style="display:none;"></div>
+    <div class="table-wrap">
+      <table class="inc-tbl">
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>&#8362; Slice</th>
+            <th>Rate (1 ILS &rarr; cur)</th>
+            <th>Fee</th>
+            <th>Net in currency</th>
+          </tr>
+        </thead>
+        <tbody id="incomeTableBody"></tbody>
+      </table>
+    </div>
+    <p class="note">Rates and share prices come from your n8n agents. Frankfurter (ECB) is the deterministic FX source; the SerpAPI agent fills any gaps. Override any rate to match your broker. Fees default to zero and are deducted from the ILS slice before conversion.</p>
+    <div class="modal-foot">
+      <button class="sec" id="incomeModalCancelBtn">Cancel</button>
+      <button class="acc" id="incomeModalApplyBtn">Apply to all &rarr;</button>
+    </div>
+  </div>
+</div>
+
+<!-- Category modal -->
+<div class="modal-overlay" id="catModal">
+  <div class="modal">
+    <h3 id="catModalTitle">Add category</h3>
+    <div class="field"><label>Category name</label><input type="text" id="catModalName" placeholder="e.g. Stocks, Crypto, Real estate"></div>
+    <div class="field"><label>Allocation &mdash; % of total income</label><input type="number" id="catModalPct" step="0.1" placeholder="e.g. 40" style="width:140px;"></div>
+    <div class="field"><label>Currency</label><select id="catModalCurrency" style="width:220px;"></select></div>
+    <div class="modal-foot">
+      <button class="sec" id="catModalCancelBtn">Cancel</button>
+      <button id="catModalSaveBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit split modal -->
+<div class="modal-overlay" id="editSplitModal">
+  <div class="modal">
+    <h3>Edit split</h3>
+    <div class="field"><label>Name</label><input type="text" id="esSplitName"></div>
+    <div class="field" id="esTickerField">
+      <label>Ticker (optional)</label>
+      <div style="display:flex;gap:8px;">
+        <input type="text" id="esSplitTicker" placeholder="e.g. AAPL, VWCE.DE" style="flex:1;">
+        <button class="sec" id="esLookupBtn" type="button">Look up</button>
+      </div>
+      <div id="esLookupStatus" class="note" style="margin-top:5px;"></div>
+    </div>
+    <div class="field"><label>Target %</label><input type="number" id="esSplitPct" step="0.1" style="width:140px;"></div>
+    <div class="field" id="esSharePriceField">
+      <label id="esSplitSharePriceLabel">Share price (optional)</label>
+      <input type="number" id="esSplitSharePrice" step="0.01" placeholder="0.00" style="width:140px;">
+    </div>
+    <div class="field"><label id="esSplitMinLabel">Min. buy-in</label><input type="number" id="esSplitMin" step="0.01" style="width:140px;"></div>
+    <div class="modal-foot">
+      <button class="sec" id="esSplitCancelBtn">Cancel</button>
+      <button id="esSplitSaveBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Execute modal -->
+<div class="modal-overlay" id="execModal">
+  <div class="modal">
+    <h3 id="execModalTitle">Mark as executed</h3>
+    <div class="field">
+      <label id="execAmtLabel">Amount actually invested</label>
+      <input type="number" id="execAmount" step="0.01" style="width:100%;">
+    </div>
+    <p class="note" id="execNote" style="margin-bottom:14px;"></p>
+    <div class="modal-foot">
+      <button class="sec" id="execCancelBtn">Cancel</button>
+      <button id="execConfirmBtn">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+// DEPLOY-TIME CONFIG  (optional — commented out by default)
+//
+// Uncomment the block below and fill in your own n8n webhook URLs to
+// bake them into the page, so a fresh browser with empty localStorage
+// works immediately instead of needing the Settings tab filled in by
+// hand. Anything saved in Settings still takes precedence over these.
+//
+// Do NOT put a real shared key here if the repo is public: this file is
+// served verbatim to the browser, so the value is readable by anyone who
+// loads the page. The same caution applies to the webhook URLs —
+// publishing them lets strangers trigger your n8n workflows and spend
+// your OpenAI/SerpAPI budget. See "Deploying your own copy" in README.md.
+// ============================================================
+//
+// window.LEDGER_CONFIG = {
+//   marketDataUrl:   'https://your-n8n.example.com/webhook/ledger/market-data',
+//   tickerLookupUrl: 'https://your-n8n.example.com/webhook/ledger/ticker-lookup',
+//   baseCurrency:    'ILS'
+// };
+</script>
+
+<script>
+// ============================================================
+// CONFIG  —  deploy-time overridable via window.LEDGER_CONFIG
+// ============================================================
+var APP_VERSION = 3;
+var STORAGE_KEY = 'ledger_v3';
+var CONFIG_KEY  = 'ledger_config_v1';
+
+var DEFAULT_CONFIG = {
+  marketDataUrl:   '',
+  tickerLookupUrl: '',
+  apiKey:          '',
+  baseCurrency:    'ILS',
+  autoFetch:       true,
+  fxFallbackUrl:   'https://api.frankfurter.app/latest',
+  requestTimeout:  45000
+};
+
+var config = Object.assign({}, DEFAULT_CONFIG, window.LEDGER_CONFIG || {});
+
+var CURRENCIES = ['AUD','BGN','BRL','CAD','CHF','CNY','CZK','DKK','EUR','GBP','HKD','HUF','IDR','ILS','INR','ISK','JPY','KRW','MXN','MYR','NOK','NZD','PHP','PLN','RON','SEK','SGD','THB','TRY','USD','ZAR'];
+var CUR_SYM = {USD:'$',EUR:'\u20AC',GBP:'\u00A3',JPY:'\u00A5',CHF:'Fr',CAD:'C$',AUD:'A$',NZD:'NZ$',SEK:'kr',NOK:'kr',DKK:'kr',HKD:'HK$',SGD:'S$',ILS:'\u20AA',TRY:'\u20BA',ZAR:'R',MXN:'$',BRL:'R$',PLN:'z\u0142',CZK:'K\u010D',HUF:'Ft',RON:'lei',BGN:'\u043B\u0432',CNY:'\u00A5',KRW:'\u20A9',THB:'\u0E3F',MYR:'RM',IDR:'Rp',PHP:'\u20B1',INR:'\u20B9',ISK:'kr'};
+
+// ============================================================
+// STATE
+// ============================================================
+var state = { version: APP_VERSION, categories: [], globalHistory: [], lastSync: null };
+
+var ui = {
+  activeTab:'overview', subTabs:{},
+  pendingRemoveSplit:null, pendingRemoveCat:null, pendingResetCat:null, pendingResetAll:false,
+  editingSplit:null, editingCat:null, executingSplit:null,
+  fetchedRates:{}, marketBusy:false
+};
+
+// ============================================================
+// STORAGE
+// ============================================================
+function loadConfig(){
+  try{
+    var raw=localStorage.getItem(CONFIG_KEY);
+    if(raw){var p=JSON.parse(raw);if(p&&typeof p==='object')config=Object.assign({},DEFAULT_CONFIG,window.LEDGER_CONFIG||{},p);}
+  }catch(e){console.warn('Config load failed',e);}
+}
+function saveConfig(){
+  try{localStorage.setItem(CONFIG_KEY,JSON.stringify(config));}catch(e){console.warn('Config save failed',e);}
+}
+function loadState(){
+  try{
+    var raw=localStorage.getItem(STORAGE_KEY);
+    if(raw){var p=JSON.parse(raw);if(p&&Array.isArray(p.categories))state=migrate(p);}
+  }catch(e){console.warn('State load failed',e);}
+}
+function saveState(){
+  try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(e){console.warn('State save failed',e);}
+}
+function migrate(p){
+  p.version=APP_VERSION;
+  if(!Array.isArray(p.globalHistory))p.globalHistory=[];
+  if(p.lastSync===undefined)p.lastSync=null;
+  p.categories.forEach(function(c){
+    if(!Array.isArray(c.splits))c.splits=[];
+    if(!Array.isArray(c.history))c.history=[];
+    c.splits.forEach(function(s){
+      if(s.sharePrice===undefined)s.sharePrice=0;
+      if(s.ticker===undefined)s.ticker='';
+      if(s.priceUpdatedAt===undefined)s.priceUpdatedAt=null;
+      if(s.banked===undefined)s.banked=0;
+      if(s.debt===undefined)s.debt=0;
+    });
+  });
+  return p;
+}
+
+// ============================================================
+// UTILS
+// ============================================================
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function fmtC(n,cur){
+  var sym=CUR_SYM[cur]||(cur+' ');
+  var abs=Math.abs(n);
+  return (n<0?'-':'')+sym+abs.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function fmtILS(n){return fmtC(n,config.baseCurrency);}
+function fmtPct(n){return (Math.round(n*10)/10)+'%';}
+function genId(){return 'id'+Date.now().toString(36)+Math.floor(Math.random()*46656).toString(36);}
+function hhmm(d){return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+function showToast(m){
+  var t=document.getElementById('toast');
+  t.textContent=m;t.classList.add('show');
+  clearTimeout(t._h);
+  t._h=setTimeout(function(){t.classList.remove('show');},3000);
+}
+function getCat(id){return state.categories.find(function(c){return c.id===id;});}
+function getSplit(cat,id){return cat.splits.find(function(s){return s.id===id;});}
+function getOpp(cat){return cat.splits.find(function(s){return s.type==='opportunistic';});}
+function catPctSum(){return state.categories.reduce(function(s,c){return s+c.pct;},0);}
+function splitPctSum(cat){return cat.splits.reduce(function(s,sp){return s+sp.pct;},0);}
+function isReady(s){
+  if(s.type==='opportunistic')return false;
+  var b=s.banked||0, sp=s.sharePrice||0;
+  return sp>0 ? b>=sp : (s.min>0 && b>=s.min);
+}
+function setPeriod(){
+  var now=new Date();
+  var ms=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  document.getElementById('periodLabel').innerHTML='<strong>'+ms[now.getMonth()]+' '+now.getFullYear()+'</strong>Current period';
+}
+function populateCurrencySelect(sel){
+  if(!sel||sel.options.length>0)return;
+  CURRENCIES.forEach(function(c){
+    var o=document.createElement('option');
+    o.value=c;o.textContent=c+(CUR_SYM[c]?'  ('+CUR_SYM[c]+')':'');
+    sel.appendChild(o);
+  });
+}
+
+// ============================================================
+// MARKET DATA LAYER  (n8n agents)
+// ============================================================
+function apiHeaders(){
+  var h={'Content-Type':'application/json'};
+  if(config.apiKey)h['x-ledger-key']=config.apiKey;
+  return h;
+}
+function postJSON(url,payload){
+  var ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
+  var timer=ctrl?setTimeout(function(){ctrl.abort();},config.requestTimeout):null;
+  var opts={method:'POST',headers:apiHeaders(),body:JSON.stringify(payload)};
+  if(ctrl)opts.signal=ctrl.signal;
+  return fetch(url,opts).then(function(r){
+    if(timer)clearTimeout(timer);
+    if(!r.ok)throw new Error('Endpoint returned HTTP '+r.status);
+    return r.json();
+  }).then(function(d){return Array.isArray(d)?(d[0]||{}):d;});
+}
+function collectTickers(){
+  var out=[];
+  state.categories.forEach(function(c){c.splits.forEach(function(s){
+    var t=(s.ticker||'').trim().toUpperCase();
+    if(t&&out.indexOf(t)===-1)out.push(t);
+  });});
+  return out;
+}
+function collectCurrencies(){
+  var out=[];
+  state.categories.forEach(function(c){
+    if(c.currency!==config.baseCurrency&&out.indexOf(c.currency)===-1)out.push(c.currency);
+  });
+  return out;
+}
+function convertPrice(price,from,to,rates,base){
+  if(!from||from===to)return price;
+  var rFrom=(from===base)?1:rates[from];
+  var rTo=(to===base)?1:rates[to];
+  if(!rFrom||!rTo)return null;
+  return price*(rTo/rFrom);
+}
+
+// Main entry point. Resolves with a summary object; never rejects.
+function fetchMarketData(){
+  var tickers=collectTickers(), currencies=collectCurrencies();
+  var p;
+  if(config.marketDataUrl){
+    p=postJSON(config.marketDataUrl,{base:config.baseCurrency,tickers:tickers,currencies:currencies})
+      .then(function(d){
+        if(d&&d.ok===false)throw new Error(d.error||'Agent reported a failure.');
+        if(!d||(!d.rates&&!d.prices))throw new Error('Agent response had no rates or prices.');
+        d.degraded=false;return d;
+      })
+      .catch(function(err){
+        // Soft-degrade to direct FX so income entry is never blocked
+        return fxFallback(currencies).then(function(f){f.warning=err.message;return f;});
+      });
+  }else{
+    p=fxFallback(currencies).then(function(f){f.warning='No market data endpoint configured — FX only.';return f;});
+  }
+  return p.then(function(payload){
+    var res=applyMarketData(payload);
+    res.warning=payload.warning||null;
+    res.degraded=!!payload.degraded;
+    return res;
+  }).catch(function(err){
+    return {error:err.message,rates:0,prices:0,updated:[]};
+  });
+}
+
+function fxFallback(currencies){
+  if(!currencies.length){
+    return Promise.resolve({ok:true,base:config.baseCurrency,rates:{},prices:{},degraded:true,fetchedAt:new Date().toISOString()});
+  }
+  var url=config.fxFallbackUrl+'?from='+encodeURIComponent(config.baseCurrency)+'&to='+encodeURIComponent(currencies.join(','));
+  return fetch(url).then(function(r){
+    if(!r.ok)throw new Error('FX fallback returned HTTP '+r.status);
+    return r.json();
+  }).then(function(d){
+    return {ok:true,base:config.baseCurrency,rates:d.rates||{},prices:{},degraded:true,fetchedAt:new Date().toISOString()};
+  });
+}
+
+function applyMarketData(payload){
+  var summary={rates:0,prices:0,updated:[],skipped:[],missingRates:payload.missingRates||[],missingPrices:payload.missingPrices||[]};
+
+  // --- FX ---
+  var rates=payload.rates||{};
+  Object.keys(rates).forEach(function(k){
+    var v=Number(rates[k]);
+    if(isFinite(v)&&v>0){ui.fetchedRates[k]=v;summary.rates++;}
+  });
+  ui.fetchedRates[config.baseCurrency]=1;
+
+  // --- Share prices ---
+  var prices=payload.prices||{};
+  var base=payload.base||config.baseCurrency;
+  var stamp=payload.fetchedAt||new Date().toISOString();
+  state.categories.forEach(function(cat){
+    cat.splits.forEach(function(s){
+      var tk=(s.ticker||'').trim().toUpperCase();
+      if(!tk)return;
+      var q=prices[tk];
+      if(!q||typeof q.price!=='number'||!(q.price>0))return;
+      var price=q.price;
+      if(q.currency&&q.currency!==cat.currency){
+        var conv=convertPrice(price,q.currency,cat.currency,ui.fetchedRates,base);
+        if(conv===null){summary.skipped.push(tk+' (no '+q.currency+'\u2192'+cat.currency+' rate)');return;}
+        price=conv;
+      }
+      s.sharePrice=Math.round(price*100)/100;
+      if(s.min<s.sharePrice)s.min=s.sharePrice;
+      s.priceUpdatedAt=stamp;
+      s.priceCurrency=q.currency||cat.currency;
+      summary.prices++;
+      summary.updated.push(tk+' '+fmtC(s.sharePrice,cat.currency));
+    });
+  });
+
+  state.lastSync={
+    at:new Date().toISOString(),
+    rates:summary.rates, prices:summary.prices,
+    degraded:!!payload.degraded,
+    missingRates:summary.missingRates, missingPrices:summary.missingPrices
+  };
+  saveState();
+  return summary;
+}
+
+function lookupTicker(query){
+  if(!config.tickerLookupUrl)return Promise.reject(new Error('No ticker lookup endpoint configured. Add it in Settings.'));
+  return postJSON(config.tickerLookupUrl,{query:query,base:config.baseCurrency}).then(function(d){
+    if(!d||d.ok===false||!d.match)throw new Error((d&&d.error)||'No match found.');
+    return d;
+  });
+}
+
+// ============================================================
+// TABS
+// ============================================================
+function renderTabs(){
+  var c=document.getElementById('mainTabs');
+  c.innerHTML='';
+  function mkTab(label,tabId){
+    var b=document.createElement('button');
+    b.className='main-tab'+(ui.activeTab===tabId?' active':'');
+    b.textContent=label;
+    b.addEventListener('click',function(){switchTab(tabId);});
+    c.appendChild(b);
+  }
+  mkTab('Overview','overview');
+  state.categories.forEach(function(cat){mkTab(cat.name,cat.id);});
+  mkTab('Settings','settings');
+}
+function switchTab(tabId){
+  ui.activeTab=tabId;
+  ui.pendingRemoveSplit=null;ui.pendingRemoveCat=null;ui.pendingResetCat=null;ui.pendingResetAll=false;
+  document.getElementById('panel-overview').classList.toggle('active',tabId==='overview');
+  document.getElementById('panel-settings').classList.toggle('active',tabId==='settings');
+  document.getElementById('panel-category').classList.toggle('active',tabId!=='overview'&&tabId!=='settings');
+  if(tabId==='overview')renderOverview();
+  else if(tabId==='settings')renderSettings();
+  else{var cat=getCat(tabId);if(cat)renderCatPanel(cat);}
+  renderTabs();
+}
+
+// ============================================================
+// OVERVIEW
+// ============================================================
+function renderOverview(){
+  var p=document.getElementById('panel-overview');
+  var totalReady=0,anyDebt=false;
+  state.categories.forEach(function(cat){
+    cat.splits.forEach(function(s){
+      if(s.type==='opportunistic'){if((s.debt||0)>0)anyDebt=true;}
+      else if(isReady(s))totalReady++;
+    });
+  });
+
+  var syncTxt='Never';
+  if(state.lastSync){
+    var d=new Date(state.lastSync.at);
+    syncTxt=hhmm(d)+(state.lastSync.degraded?' (FX only)':'');
+  }
+
+  var html='';
+  html+='<div class="card">'+
+    '<div class="card-title">Monthly income</div>'+
+    '<div class="form-row">'+
+      '<div class="field"><label>Total investable (&#8362; ILS)</label>'+
+        '<input type="number" id="quickILS" step="0.01" placeholder="0.00" style="width:170px;"></div>'+
+      '<button id="openIncomeBtn" class="acc"'+(state.categories.length===0?' disabled':'')+'>Review &amp; apply &rarr;</button>'+
+    '</div>'+
+    '<p class="note" style="margin:0;">Opening this fetches live exchange rates and share prices from your n8n agents, then shows the per-category breakdown before anything is committed.</p>'+
+    (state.categories.length===0?'<p class="note" style="margin:8px 0 0;color:var(--warn);">Add at least one category below first.</p>':'')+
+  '</div>';
+
+  html+='<div class="strip">'+
+    '<div class="cell"><div class="lbl">Categories</div><div class="val">'+state.categories.length+'</div></div>'+
+    '<div class="cell"><div class="lbl">Splits ready</div><div class="val g">'+totalReady+'</div></div>'+
+    '<div class="cell"><div class="lbl">Debt outstanding</div><div class="val '+(anyDebt?'r':'')+'">'+(anyDebt?'Yes':'None')+'</div></div>'+
+    '<div class="cell"><div class="lbl">Last market sync</div><div class="val" style="font-size:16px;">'+escHtml(syncTxt)+'</div></div>'+
+  '</div>';
+
+  if(state.categories.length===0){
+    html+='<div class="card"><div class="empty">No categories yet.<br>Add your first one below to start tracking.</div></div>';
+  }else{
+    html+='<div class="cat-cards">';
+    state.categories.forEach(function(cat){
+      var banked=cat.splits.reduce(function(s,sp){return sp.type!=='opportunistic'?s+(sp.banked||0):s;},0);
+      var opp=getOpp(cat);var debt=(opp&&opp.debt)||0;
+      var ready=cat.splits.filter(isReady).length;
+      html+='<div class="cat-card" data-go="'+cat.id+'">'+
+        '<div class="cc-name">'+escHtml(cat.name)+'</div>'+
+        '<div class="cc-meta">'+fmtPct(cat.pct)+' of income &nbsp;&middot;&nbsp; '+cat.currency+'</div>'+
+        '<div class="cc-row"><span class="l">Splits</span><span class="v">'+cat.splits.length+'</span></div>'+
+        '<div class="cc-row"><span class="l">Banked</span><span class="v">'+fmtC(banked,cat.currency)+'</span></div>'+
+        '<div class="cc-row"><span class="l">Ready</span><span class="v '+(ready>0?'rd':'')+'">'+ready+'</span></div>'+
+        (debt>0?'<div class="cc-row"><span class="l">Debt</span><span class="v dt">'+fmtC(debt,cat.currency)+'</span></div>':'')+
+      '</div>';
+    });
+    html+='</div>';
+  }
+
+  html+='<div class="card">'+
+    '<div class="card-title"><span>Manage categories</span>'+
+      '<div style="display:flex;gap:8px;"><button class="sec sm" id="addCatBtn">+ Add category</button></div>'+
+    '</div>';
+  if(state.categories.length>0){
+    html+='<div class="table-wrap"><table><thead><tr><th>Name</th><th class="r">% Allocation</th><th>Currency</th><th class="r">Splits</th><th class="r">Banked</th><th></th></tr></thead><tbody>';
+    state.categories.forEach(function(cat){
+      var banked=cat.splits.reduce(function(s,sp){return sp.type!=='opportunistic'?s+(sp.banked||0):s;},0);
+      var isRm=ui.pendingRemoveCat===cat.id;
+      html+='<tr>'+
+        '<td><strong>'+escHtml(cat.name)+'</strong></td>'+
+        '<td class="r"><input type="number" class="pct-inline" data-cid="'+cat.id+'" value="'+cat.pct+'" step="0.1" style="width:75px;text-align:right;"></td>'+
+        '<td><span class="badge std">'+cat.currency+'</span></td>'+
+        '<td class="r">'+cat.splits.length+'</td>'+
+        '<td class="r">'+fmtC(banked,cat.currency)+'</td>'+
+        '<td><div class="row-acts">'+
+          '<button class="sec sm" data-edit-cat="'+cat.id+'">Edit</button>'+
+          '<button class="dng sm" data-rm-cat="'+cat.id+'" style="'+(isRm?'background:var(--warn);color:#fff;border-color:var(--warn);':'')+'">'+(isRm?'Confirm?':'Remove')+'</button>'+
+        '</div></td></tr>';
+    });
+    html+='</tbody></table></div>';
+    var sum=catPctSum(),sumOk=Math.abs(sum-100)<0.01;
+    html+='<div class="pct-disp '+(sumOk?'ok':'bad')+'">Total allocation: '+fmtPct(sum)+(sumOk?' &mdash; fully allocated.':' &mdash; must reach 100%.')+'</div>';
+    if(!sumOk)html+='<div style="margin-top:8px;"><button class="sec sm" id="autoBalBtn">Auto-balance evenly</button></div>';
+  }else{
+    html+='<div class="empty" style="padding:20px;">No categories yet.</div>';
+  }
+  html+='</div>';
+
+  if(state.globalHistory.length>0){
+    html+='<div class="card"><div class="card-title">Recent income entries</div>';
+    state.globalHistory.slice(0,5).forEach(function(rec){
+      var d=new Date(rec.date);
+      html+='<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--paper-2);">'+
+        '<span>'+d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+'</span>'+
+        '<span style="font-family:var(--mono);">'+fmtILS(rec.totalILS)+'</span></div>';
+    });
+    html+='</div>';
+  }
+
+  p.innerHTML=html;
+
+  document.getElementById('openIncomeBtn').addEventListener('click',function(){
+    if(state.categories.length>0)openIncomeModal();
+  });
+  document.getElementById('addCatBtn').addEventListener('click',function(){openCatModal(null);});
+  var ab=document.getElementById('autoBalBtn');if(ab)ab.addEventListener('click',autoBalance);
+  p.querySelectorAll('[data-go]').forEach(function(el){el.addEventListener('click',function(){switchTab(el.dataset.go);});});
+  p.querySelectorAll('[data-edit-cat]').forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();openCatModal(b.dataset.editCat);});});
+  p.querySelectorAll('[data-rm-cat]').forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();handleRemoveCat(b.dataset.rmCat);});});
+  p.querySelectorAll('.pct-inline').forEach(function(inp){
+    inp.addEventListener('change',function(){
+      var cat=getCat(inp.dataset.cid),v=parseFloat(inp.value);
+      if(cat&&!isNaN(v)&&v>=0){cat.pct=v;saveState();renderOverview();}
+    });
+  });
+  var qi=document.getElementById('quickILS');
+  if(qi)qi.addEventListener('input',function(){
+    var el=document.getElementById('incomeTotalILS');if(el)el.value=qi.value;
+  });
+}
+
+// ============================================================
+// SETTINGS
+// ============================================================
+function renderSettings(){
+  var p=document.getElementById('panel-settings');
+  var ls=state.lastSync;
+  var syncLine=ls
+    ? new Date(ls.at).toLocaleString()+' &mdash; '+ls.rates+' rate'+(ls.rates!==1?'s':'')+', '+ls.prices+' price'+(ls.prices!==1?'s':'')+(ls.degraded?' (fallback, FX only)':'')
+    : 'No sync yet.';
+
+  var html='';
+  html+='<div class="card"><div class="card-title">n8n agent endpoints</div>'+
+    '<div class="field" style="margin-bottom:12px;"><label>Market data webhook URL</label>'+
+      '<input type="url" id="cfgMarketUrl" placeholder="https://your-n8n.example.com/webhook/ledger/market-data" value="'+escHtml(config.marketDataUrl)+'" style="width:100%;max-width:560px;"></div>'+
+    '<div class="field" style="margin-bottom:12px;"><label>Ticker lookup webhook URL</label>'+
+      '<input type="url" id="cfgLookupUrl" placeholder="https://your-n8n.example.com/webhook/ledger/ticker-lookup" value="'+escHtml(config.tickerLookupUrl)+'" style="width:100%;max-width:560px;"></div>'+
+    '<div class="form-row">'+
+      '<div class="field"><label>Shared key (optional)</label><input type="password" id="cfgApiKey" value="'+escHtml(config.apiKey)+'" placeholder="sent as x-ledger-key" style="width:240px;"></div>'+
+      '<div class="field"><label>Base currency</label><select id="cfgBase" style="width:150px;"></select></div>'+
+    '</div>'+
+    '<label class="check" style="margin:6px 0 14px;"><input type="checkbox" id="cfgAutoFetch"'+(config.autoFetch?' checked':'')+'> Fetch market data automatically when I open the income screen</label>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;">'+
+      '<button id="saveCfgBtn" class="acc">Save settings</button>'+
+      '<button id="testCfgBtn" class="sec">Test connection</button>'+
+    '</div>'+
+    '<div id="cfgStatus" class="status busy" style="display:none;"></div>'+
+    '<p class="note" style="margin-top:14px;">The shared key is stored in this browser and sent as an <code>x-ledger-key</code> header. That is fine for private use. If you publish this page, put the key behind a server-side proxy instead &mdash; anything in the browser is readable by whoever loads the page.</p>'+
+  '</div>';
+
+  html+='<div class="card"><div class="card-title">Market data</div>'+
+    '<p class="note" style="margin:0 0 10px;">Last sync: '+syncLine+'</p>'+
+    (ls&&ls.missingPrices&&ls.missingPrices.length?'<p class="note" style="color:var(--warn);margin:0 0 10px;">Unresolved tickers: '+escHtml(ls.missingPrices.join(', '))+'</p>':'')+
+    (ls&&ls.missingRates&&ls.missingRates.length?'<p class="note" style="color:var(--warn);margin:0 0 10px;">Unresolved rates: '+escHtml(ls.missingRates.join(', '))+'</p>':'')+
+    '<button id="syncNowBtn" class="sec">Sync market data now</button>'+
+    '<div id="syncStatus" class="status busy" style="display:none;"></div>'+
+  '</div>';
+
+  html+='<div class="card"><div class="card-title">Backup</div>'+
+    '<p class="note" style="margin:0 0 10px;">Everything lives in this browser\'s local storage. Export before clearing site data, changing browser, or deploying to a new domain.</p>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;">'+
+      '<button id="exportBtn" class="sec">Export data (.json)</button>'+
+      '<button id="importBtn" class="sec">Import data</button>'+
+      '<input type="file" id="importFile" accept="application/json,.json" style="display:none;">'+
+      '<button class="dng" id="resetAllBtn" style="'+(ui.pendingResetAll?'background:var(--warn);color:#fff;border-color:var(--warn);':'')+'">'+(ui.pendingResetAll?'Confirm reset?':'Reset all data')+'</button>'+
+    '</div>'+
+  '</div>';
+
+  p.innerHTML=html;
+
+  var baseSel=document.getElementById('cfgBase');
+  populateCurrencySelect(baseSel);
+  baseSel.value=config.baseCurrency;
+
+  document.getElementById('saveCfgBtn').addEventListener('click',function(){
+    config.marketDataUrl=document.getElementById('cfgMarketUrl').value.trim();
+    config.tickerLookupUrl=document.getElementById('cfgLookupUrl').value.trim();
+    config.apiKey=document.getElementById('cfgApiKey').value;
+    config.baseCurrency=document.getElementById('cfgBase').value;
+    config.autoFetch=document.getElementById('cfgAutoFetch').checked;
+    saveConfig();showToast('Settings saved.');renderSettings();
+  });
+
+  document.getElementById('testCfgBtn').addEventListener('click',function(){
+    var url=document.getElementById('cfgMarketUrl').value.trim();
+    var el=document.getElementById('cfgStatus');
+    if(!url){el.style.display='block';el.className='status bad';el.textContent='Enter a market data URL first.';return;}
+    el.style.display='block';el.className='status busy';el.textContent='Calling the agent (this can take ~20s on a cold start)...';
+    var saved=config.marketDataUrl;config.marketDataUrl=url;
+    postJSON(url,{base:config.baseCurrency,tickers:[],currencies:['USD']})
+      .then(function(d){
+        config.marketDataUrl=saved;
+        var n=d&&d.rates?Object.keys(d.rates).length:0;
+        el.className='status ok';
+        el.textContent='Connected. Agent returned '+n+' rate'+(n!==1?'s':'')+'.';
+      })
+      .catch(function(e){
+        config.marketDataUrl=saved;
+        el.className='status bad';
+        el.textContent='Failed: '+e.message+' — check the URL, that the workflow is Active, and that CORS allows this origin.';
+      });
+  });
+
+  document.getElementById('syncNowBtn').addEventListener('click',function(){
+    var el=document.getElementById('syncStatus');
+    el.style.display='block';el.className='status busy';el.textContent='Fetching rates and prices...';
+    fetchMarketData().then(function(r){
+      if(r.error){el.className='status bad';el.textContent='Failed: '+r.error;return;}
+      el.className=r.warning?'status bad':'status ok';
+      el.textContent=r.rates+' rate'+(r.rates!==1?'s':'')+', '+r.prices+' price'+(r.prices!==1?'s':'')+' updated.'+(r.warning?' '+r.warning:'');
+      renderTabs();
+    });
+  });
+
+  document.getElementById('exportBtn').addEventListener('click',exportData);
+  document.getElementById('importBtn').addEventListener('click',function(){document.getElementById('importFile').click();});
+  document.getElementById('importFile').addEventListener('change',importData);
+  document.getElementById('resetAllBtn').addEventListener('click',handleResetAll);
+}
+
+function exportData(){
+  var blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),version:APP_VERSION,state:state},null,2)],{type:'application/json'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='ledger-backup-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
+  showToast('Backup downloaded.');
+}
+function importData(e){
+  var f=e.target.files&&e.target.files[0];
+  if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    try{
+      var p=JSON.parse(rd.result);
+      var s=p.state||p;
+      if(!s||!Array.isArray(s.categories))throw new Error('Not a Ledger backup.');
+      state=migrate(s);saveState();
+      ui.activeTab='overview';renderTabs();switchTab('overview');
+      showToast('Data imported.');
+    }catch(err){showToast('Import failed: '+err.message);}
+  };
+  rd.readAsText(f);
+  e.target.value='';
+}
+function handleResetAll(){
+  if(ui.pendingResetAll){
+    ui.pendingResetAll=false;
+    state={version:APP_VERSION,categories:[],globalHistory:[],lastSync:null};
+    saveState();ui.activeTab='overview';renderTabs();switchTab('overview');
+    showToast('All data cleared.');
+  }else{
+    ui.pendingResetAll=true;renderSettings();
+    setTimeout(function(){if(ui.pendingResetAll){ui.pendingResetAll=false;if(ui.activeTab==='settings')renderSettings();}},4000);
+  }
+}
+
+// ============================================================
+// CATEGORY MODAL
+// ============================================================
+function openCatModal(catId){
+  var sel=document.getElementById('catModalCurrency');
+  populateCurrencySelect(sel);
+  ui.editingCat=catId;
+  document.getElementById('catModalTitle').textContent=catId?'Edit category':'Add category';
+  if(catId){
+    var cat=getCat(catId);if(!cat)return;
+    document.getElementById('catModalName').value=cat.name;
+    document.getElementById('catModalPct').value=cat.pct;
+    sel.value=cat.currency;
+  }else{
+    document.getElementById('catModalName').value='';
+    document.getElementById('catModalPct').value='';
+    sel.value='USD';
+  }
+  document.getElementById('catModal').classList.add('show');
+  document.getElementById('catModalName').focus();
+}
+function closeCatModal(){document.getElementById('catModal').classList.remove('show');ui.editingCat=null;}
+function saveCatModal(){
+  var name=document.getElementById('catModalName').value.trim();
+  var pct=parseFloat(document.getElementById('catModalPct').value);
+  var currency=document.getElementById('catModalCurrency').value;
+  if(!name){showToast('Enter a category name.');return;}
+  if(isNaN(pct)||pct<=0){showToast('Allocation % must be greater than 0.');return;}
+  var wasEditing=ui.editingCat;
+  if(wasEditing){
+    var cat=getCat(wasEditing);
+    if(cat){cat.name=name;cat.pct=pct;cat.currency=currency;}
+  }else{
+    state.categories.push({id:genId(),name:name,pct:pct,currency:currency,splits:[],history:[]});
+  }
+  saveState();closeCatModal();
+  var sum=catPctSum();
+  showToast((wasEditing?'Category updated.':'Category added.')+(Math.abs(sum-100)<0.01?'':' Total is '+fmtPct(sum)+' \u2014 adjust to reach 100%.'));
+  renderTabs();renderOverview();
+}
+function handleRemoveCat(catId){
+  if(ui.pendingRemoveCat===catId){
+    ui.pendingRemoveCat=null;
+    state.categories=state.categories.filter(function(c){return c.id!==catId;});
+    if(ui.activeTab===catId)ui.activeTab='overview';
+    saveState();renderTabs();renderOverview();showToast('Category removed.');
+  }else{
+    ui.pendingRemoveCat=catId;renderOverview();
+    setTimeout(function(){if(ui.pendingRemoveCat===catId){ui.pendingRemoveCat=null;if(ui.activeTab==='overview')renderOverview();}},4000);
+  }
+}
+function autoBalance(){
+  var n=state.categories.length;if(!n)return;
+  var each=Math.round((100/n)*10)/10;
+  state.categories.forEach(function(c){c.pct=each;});
+  var diff=Math.round((100-catPctSum())*10)/10;
+  if(Math.abs(diff)>0.001)state.categories[0].pct=Math.round((state.categories[0].pct+diff)*10)/10;
+  saveState();renderOverview();showToast('Categories balanced equally.');
+}
+
+// ============================================================
+// INCOME MODAL
+// ============================================================
+function openIncomeModal(){
+  var qi=document.getElementById('quickILS');
+  if(qi&&qi.value)document.getElementById('incomeTotalILS').value=qi.value;
+  document.getElementById('incomeModal').classList.add('show');
+  buildIncomeTable();
+  var st=document.getElementById('marketStatus');
+  if(config.autoFetch){runMarketRefresh();}
+  else{st.style.display='none';}
+}
+function closeIncomeModal(){document.getElementById('incomeModal').classList.remove('show');}
+
+function runMarketRefresh(){
+  if(ui.marketBusy)return;
+  ui.marketBusy=true;
+  var st=document.getElementById('marketStatus');
+  var btn=document.getElementById('fetchMarketBtn');
+  btn.disabled=true;
+  st.style.display='block';st.className='status busy';
+  st.textContent='Asking the agents for live rates and share prices...';
+  fetchMarketData().then(function(r){
+    ui.marketBusy=false;btn.disabled=false;
+    applyRatesToInputs();
+    if(r.error){
+      st.className='status bad';
+      st.textContent='Could not reach market data: '+r.error+'. Enter rates manually below.';
+      return;
+    }
+    var bits=[];
+    bits.push(r.rates+' rate'+(r.rates!==1?'s':''));
+    bits.push(r.prices+' share price'+(r.prices!==1?'s':''));
+    var msg=bits.join(' \u00B7 ')+' updated at '+hhmm(new Date())+'.';
+    if(r.updated.length)msg+=' '+r.updated.slice(0,4).join(', ')+(r.updated.length>4?' +'+(r.updated.length-4)+' more':'')+'.';
+    if(r.missingPrices&&r.missingPrices.length)msg+=' Unresolved: '+r.missingPrices.join(', ')+'.';
+    if(r.skipped&&r.skipped.length)msg+=' Skipped: '+r.skipped.join(', ')+'.';
+    st.className=(r.warning||r.degraded)?'status bad':'status ok';
+    if(r.warning)msg+=' ('+r.warning+')';
+    st.textContent=msg;
+  });
+}
+
+function buildIncomeTable(){
+  var tbody=document.getElementById('incomeTableBody');
+  tbody.innerHTML='';
+  var totalILS=parseFloat(document.getElementById('incomeTotalILS').value)||0;
+
+  state.categories.forEach(function(cat){
+    var ilsSlice=totalILS*(cat.pct/100);
+    var isBase=cat.currency===config.baseCurrency;
+    var known=isBase?1:(ui.fetchedRates[cat.currency]!==undefined?ui.fetchedRates[cat.currency]:null);
+
+    var tr=document.createElement('tr');
+    tr.setAttribute('data-cat-id',cat.id);
+
+    var td0=document.createElement('td');
+    td0.innerHTML='<strong>'+escHtml(cat.name)+'</strong><div class="note">'+fmtPct(cat.pct)+' of income</div>';
+
+    var td1=document.createElement('td');
+    td1.className='r ils-slice-cell';td1.style.fontFamily='var(--mono)';
+    td1.textContent=fmtILS(ilsSlice);
+
+    var td2=document.createElement('td');
+    var rateInput=document.createElement('input');
+    rateInput.type='number';rateInput.step='0.000001';
+    rateInput.setAttribute('data-role','rate');
+    rateInput.style.cssText='width:110px;margin-right:5px;';
+    rateInput.placeholder=isBase?'1':'awaiting rate';
+    if(known!==null)rateInput.value=known;
+    if(isBase){rateInput.value=1;rateInput.readOnly=true;}
+    var rateLbl=document.createElement('span');
+    rateLbl.className='note';rateLbl.textContent=cat.currency;
+    td2.appendChild(rateInput);td2.appendChild(rateLbl);
+
+    var td3=document.createElement('td');
+    var feeType=document.createElement('select');
+    feeType.setAttribute('data-role','fee-type');
+    feeType.style.cssText='width:85px;margin-right:5px;padding:5px 4px;font-size:11px;';
+    feeType.innerHTML='<option value="pct">% of slice</option><option value="flat">&#8362; flat</option>';
+    var feeAmt=document.createElement('input');
+    feeAmt.type='number';feeAmt.step='0.01';feeAmt.value='0';
+    feeAmt.setAttribute('data-role','fee-amt');
+    feeAmt.style.cssText='width:75px;';
+    td3.appendChild(feeType);td3.appendChild(feeAmt);
+
+    var td4=document.createElement('td');
+    td4.className='net-val';td4.textContent='\u2014';
+
+    tr.appendChild(td0);tr.appendChild(td1);tr.appendChild(td2);tr.appendChild(td3);tr.appendChild(td4);
+    tbody.appendChild(tr);
+
+    function recalc(){
+      var curTotal=parseFloat(document.getElementById('incomeTotalILS').value)||0;
+      var curSlice=curTotal*(cat.pct/100);
+      td1.textContent=fmtILS(curSlice);
+      var r=parseFloat(rateInput.value);
+      if(isNaN(r)||r<=0){td4.textContent='\u2014';return;}
+      var fv=parseFloat(feeAmt.value)||0;
+      var feeILS=feeType.value==='pct'?curSlice*(fv/100):fv;
+      td4.textContent=fmtC(Math.max(0,curSlice-feeILS)*r,cat.currency);
+    }
+    rateInput.addEventListener('input',recalc);
+    feeType.addEventListener('change',recalc);
+    feeAmt.addEventListener('input',recalc);
+    tr._recalc=recalc;
+    if(known!==null)recalc();
+  });
+}
+
+// Push fetched rates into the rate inputs without rebuilding (preserves fees)
+function applyRatesToInputs(){
+  var tbody=document.getElementById('incomeTableBody');
+  if(!tbody)return;
+  tbody.querySelectorAll('tr[data-cat-id]').forEach(function(tr){
+    var cat=getCat(tr.getAttribute('data-cat-id'));
+    if(!cat)return;
+    var rate=(cat.currency===config.baseCurrency)?1:ui.fetchedRates[cat.currency];
+    if(rate===undefined)return;
+    var ri=tr.querySelector('input[data-role="rate"]');
+    if(ri&&!ri.readOnly){ri.value=rate;}
+    if(tr._recalc)tr._recalc();
+  });
+}
+
+function applyIncome(){
+  var totalILS=parseFloat(document.getElementById('incomeTotalILS').value);
+  if(isNaN(totalILS)||totalILS<=0){showToast('Enter a valid ILS amount.');return;}
+
+  var rows=document.getElementById('incomeTableBody').querySelectorAll('tr[data-cat-id]');
+  var globalRec={date:new Date().toISOString(),totalILS:totalILS,categories:[]};
+  var ok=true;
+
+  rows.forEach(function(tr){
+    if(!ok)return;
+    var cat=getCat(tr.getAttribute('data-cat-id'));if(!cat)return;
+    var ri=tr.querySelector('input[data-role="rate"]');
+    var fa=tr.querySelector('input[data-role="fee-amt"]');
+    var ft=tr.querySelector('select[data-role="fee-type"]');
+    var rate=parseFloat(ri?ri.value:'');
+    if(isNaN(rate)||rate<=0){showToast('Missing exchange rate for "'+cat.name+'". Refresh market data or type one in.');ok=false;return;}
+    var ilsSlice=totalILS*(cat.pct/100);
+    var fv=parseFloat(fa?fa.value:0)||0;
+    var feeILS=(ft&&ft.value==='pct')?ilsSlice*(fv/100):fv;
+    var netCur=Math.max(0,ilsSlice-feeILS)*rate;
+    applyCatIncome(cat,netCur,rate,ilsSlice,feeILS);
+    globalRec.categories.push({catId:cat.id,name:cat.name,currency:cat.currency,ilsSlice:ilsSlice,rate:rate,feeILS:feeILS,netCur:netCur});
+  });
+
+  if(!ok)return;
+  state.globalHistory.unshift(globalRec);
+  saveState();closeIncomeModal();
+  var qi=document.getElementById('quickILS');if(qi)qi.value='';
+  renderOverview();
+  if(ui.activeTab!=='overview'&&ui.activeTab!=='settings'){var c=getCat(ui.activeTab);if(c)renderCatPanel(c);}
+  showToast('Income applied to '+state.categories.length+(state.categories.length===1?' category.':' categories.'));
+}
+
+function applyCatIncome(cat,amount,rate,ilsSlice,feeILS){
+  var total=splitPctSum(cat);
+  var rec={date:new Date().toISOString(),income:amount,currency:cat.currency,rate:rate,ilsSlice:ilsSlice,feeILS:feeILS,contributions:[]};
+  if(total<=0){
+    rec.note='No splits defined \u2014 amount recorded but not distributed.';
+    cat.history.unshift(rec);return;
+  }
+  cat.splits.forEach(function(s){
+    var share=amount*(s.pct/total);
+    if(s.type==='opportunistic'){
+      if((s.debt||0)>0){
+        var payoff=Math.min(share,s.debt);
+        s.debt-=payoff;s.banked=(s.banked||0)+(share-payoff);
+        rec.contributions.push({name:s.name,amount:share,note:'Paid '+fmtC(payoff,cat.currency)+' of debt'+(share-payoff>0?', banked '+fmtC(share-payoff,cat.currency):'')});
+      }else{
+        s.banked=(s.banked||0)+share;
+        rec.contributions.push({name:s.name,amount:share,note:'Banked (no outstanding debt)'});
+      }
+    }else{
+      s.banked=(s.banked||0)+share;
+      rec.contributions.push({name:s.name,amount:share,note:null});
+    }
+  });
+  if(Math.abs(total-100)>0.01){
+    var distributed=cat.splits.reduce(function(s,sp){return s+amount*(sp.pct/total);},0);
+    var leftover=amount-distributed;
+    var opp=getOpp(cat);
+    if(opp&&Math.abs(leftover)>0.0001){
+      if((opp.debt||0)>0&&leftover>0){var p=Math.min(leftover,opp.debt);opp.debt-=p;opp.banked=(opp.banked||0)+(leftover-p);}
+      else{opp.banked=(opp.banked||0)+leftover;}
+      rec.leftover=leftover;
+    }
+  }
+  cat.history.unshift(rec);
+}
+
+// ============================================================
+// CATEGORY PANEL
+// ============================================================
+function renderCatPanel(cat){
+  var p=document.getElementById('panel-category');
+  var sub=ui.subTabs[cat.id]||'dashboard';
+  function stab(id,label){return '<button class="sub-tab'+(sub===id?' active':'')+'" data-sub="'+id+'">'+label+'</button>';}
+  p.innerHTML='<div class="cat-hdr">'+escHtml(cat.name)+' &nbsp;&middot;&nbsp; '+cat.currency+' &nbsp;&middot;&nbsp; '+fmtPct(cat.pct)+' of total income</div>'+
+    '<div class="sub-tabs">'+stab('dashboard','Dashboard')+stab('splits','Splits')+stab('history','History')+'</div>'+
+    '<div id="subPanel"></div>';
+  p.querySelectorAll('.sub-tab').forEach(function(b){
+    b.addEventListener('click',function(){ui.subTabs[cat.id]=b.dataset.sub;renderCatPanel(cat);});
+  });
+  if(sub==='dashboard')renderDash(cat);
+  else if(sub==='splits')renderSplits(cat);
+  else renderHistory(cat);
+}
+
+function renderDash(cat){
+  var sp=document.getElementById('subPanel');
+  var opp=getOpp(cat);
+  var banked=cat.splits.reduce(function(s,x){return x.type!=='opportunistic'?s+(x.banked||0):s;},0);
+  var debt=(opp&&opp.debt)||0, oppB=(opp&&opp.banked)||0;
+  var ready=cat.splits.filter(isReady).length;
+  var sym=cat.currency;
+
+  var html='<div class="strip">'+
+    '<div class="cell"><div class="lbl">Banked</div><div class="val">'+fmtC(banked,sym)+'</div></div>'+
+    '<div class="cell"><div class="lbl">Ready to execute</div><div class="val g">'+ready+'</div></div>'+
+    '<div class="cell"><div class="lbl">Opp. debt</div><div class="val '+(debt>0?'r':'')+'">'+(debt>0?fmtC(debt,sym):'\u2014')+'</div></div>'+
+    '<div class="cell"><div class="lbl">Opp. banked</div><div class="val o">'+(oppB>0?fmtC(oppB,sym):'\u2014')+'</div></div>'+
+  '</div>';
+
+  var actions=[];
+  cat.splits.forEach(function(s){
+    if(s.type==='opportunistic'&&(s.debt||0)>0)actions.push({type:'debt',split:s});
+    else if(isReady(s))actions.push({type:'ready',split:s});
+  });
+
+  html+='<div class="card"><div class="card-title"><span>Action list</span>'+
+    '<span class="note" style="margin:0;">'+actions.length+' item'+(actions.length!==1?'s':'')+'</span></div><div class="act-list">';
+  if(actions.length===0){
+    html+='<div class="empty">Nothing ready yet.<br>Splits appear here once banked \u2265 one share (or the minimum buy-in).</div>';
+  }else{
+    actions.forEach(function(it){
+      var s=it.split;
+      if(it.type==='ready'){
+        var price=s.sharePrice||0,b=s.banked||0,line='';
+        if(price>0){
+          var n=Math.floor(b/price),amt=n*price,rem=b-amt;
+          line=' &nbsp;&middot;&nbsp; <strong>'+n+' share'+(n!==1?'s':'')+'</strong> @ '+fmtC(price,sym)+' = '+fmtC(amt,sym)+
+               (rem>0?' &nbsp;('+fmtC(rem,sym)+' stays banked)':'');
+        }
+        html+='<div class="act-item rdy"><div><div class="aname">'+escHtml(s.name)+
+          (s.ticker?' <span class="badge tkr">'+escHtml(s.ticker)+'</span>':'')+'</div>'+
+          '<div class="ameta">Banked '+fmtC(b,sym)+line+'</div></div>'+
+          '<div class="aright"><span class="pill">Ready</span><button class="sm" data-exec="'+s.id+'">Mark executed</button></div></div>';
+      }else{
+        html+='<div class="act-item dbt"><div><div class="aname">'+escHtml(s.name)+'</div>'+
+          '<div class="ameta">Debt '+fmtC(s.debt||0,sym)+' \u2014 paying down automatically</div></div>'+
+          '<div class="aright"><span class="pill dbt">Paying down</span></div></div>';
+      }
+    });
+  }
+  html+='</div></div>';
+
+  if(opp){
+    html+='<div class="card"><div class="card-title">Log opportunistic spend</div><div class="form-row">'+
+      '<div class="field"><label>Amount ('+sym+')</label><input type="number" id="oppAmt" step="0.01" placeholder="0.00" style="width:130px;"></div>'+
+      '<div class="field"><label>Note (optional)</label><input type="text" id="oppNote" placeholder="e.g. dip buy" style="width:165px;"></div>'+
+      '<div class="field"><label>Loan/card cost ('+sym+')</label><input type="number" id="oppCost" step="0.01" value="0" style="width:130px;"></div>'+
+      '<button id="logOppBtn">Log spend</button></div>'+
+      '<p class="note">Draws from banked balance first \u2014 the remainder becomes debt, paid down automatically by future income.</p></div>';
+  }
+
+  sp.innerHTML=html;
+  sp.querySelectorAll('[data-exec]').forEach(function(b){b.addEventListener('click',function(){openExecModal(cat.id,b.dataset.exec);});});
+  var lb=sp.querySelector('#logOppBtn');
+  if(lb)lb.addEventListener('click',function(){logOppSpend(cat);});
+}
+
+function logOppSpend(cat){
+  var opp=getOpp(cat);if(!opp){showToast('No opportunistic split found.');return;}
+  var amt=parseFloat(document.getElementById('oppAmt').value);
+  var cost=parseFloat(document.getElementById('oppCost').value)||0;
+  var note=document.getElementById('oppNote').value.trim();
+  if(isNaN(amt)||amt<=0){showToast('Enter a valid spend amount.');return;}
+  var fromBanked=Math.min(opp.banked||0,amt);
+  opp.banked=(opp.banked||0)-fromBanked;
+  var newDebt=(amt-fromBanked)+cost;
+  opp.debt=(opp.debt||0)+newDebt;
+  cat.history.unshift({date:new Date().toISOString(),oppSpend:{amount:amt,cost:cost,note:note||null,fromBanked:fromBanked,newDebt:newDebt}});
+  saveState();renderCatPanel(cat);showToast('Spend logged.');
+}
+
+// ============================================================
+// EXECUTE
+// ============================================================
+function openExecModal(catId,splitId){
+  var cat=getCat(catId),s=cat?getSplit(cat,splitId):null;if(!s)return;
+  ui.executingSplit={catId:catId,splitId:splitId};
+  document.getElementById('execModalTitle').textContent='Mark "'+s.name+'" as executed';
+  document.getElementById('execAmtLabel').textContent='Amount actually invested ('+cat.currency+')';
+  var price=s.sharePrice||0,b=s.banked||0;
+  if(price>0){
+    var n=Math.floor(b/price),amt=n*price,rem=Math.round((b-amt)*100)/100;
+    document.getElementById('execAmount').value=Math.round(amt*100)/100;
+    document.getElementById('execNote').textContent=
+      'Banked '+fmtC(b,cat.currency)+' \u2192 '+n+' share'+(n!==1?'s':'')+' @ '+fmtC(price,cat.currency)+' = '+fmtC(amt,cat.currency)+'.'+
+      (rem>0?' '+fmtC(rem,cat.currency)+' stays banked in this split for next month.':'')+
+      (s.priceUpdatedAt?' Price synced '+new Date(s.priceUpdatedAt).toLocaleString()+'.':'');
+  }else{
+    document.getElementById('execAmount').value=Math.round(b*100)/100;
+    document.getElementById('execNote').textContent='Banked balance: '+fmtC(b,cat.currency)+'. Any difference routes to the opportunistic split.';
+  }
+  document.getElementById('execModal').classList.add('show');
+}
+function closeExecModal(){document.getElementById('execModal').classList.remove('show');ui.executingSplit=null;}
+function confirmExec(){
+  if(!ui.executingSplit)return;
+  var cat=getCat(ui.executingSplit.catId),s=cat?getSplit(cat,ui.executingSplit.splitId):null;if(!s)return;
+  var amt=parseFloat(document.getElementById('execAmount').value);
+  if(isNaN(amt)||amt<0){showToast('Enter a valid amount.');return;}
+  var price=s.sharePrice||0, oldBanked=s.banked||0, diff=oldBanked-amt;
+  s.banked=0;
+  if(price>0){
+    s.banked=Math.round(Math.max(0,diff)*100)/100;
+    cat.history.unshift({date:new Date().toISOString(),execution:{
+      name:s.name,ticker:s.ticker||null,amount:amt,currency:cat.currency,
+      shares:Math.floor(amt/price+1e-9),sharePrice:price,remainder:s.banked}});
+  }else{
+    if(Math.abs(diff)>0.0001){
+      var opp=getOpp(cat);
+      if(opp&&opp.id!==s.id){
+        if((opp.debt||0)>0&&diff>0){var pay=Math.min(diff,opp.debt);opp.debt-=pay;opp.banked=(opp.banked||0)+(diff-pay);}
+        else{opp.banked=(opp.banked||0)+diff;}
+      }else{s.banked=diff;}
+    }
+    cat.history.unshift({date:new Date().toISOString(),execution:{name:s.name,amount:amt,currency:cat.currency}});
+  }
+  saveState();closeExecModal();renderCatPanel(cat);showToast(s.name+' marked as executed.');
+}
+
+// ============================================================
+// SPLITS
+// ============================================================
+function renderSplits(cat){
+  var sp=document.getElementById('subPanel'),sym=cat.currency;
+
+  var html='<div class="card"><div class="card-title"><span>Add a split</span>'+
+      '<button class="sec sm" id="refreshPricesBtn">&#8635; Refresh prices</button></div>'+
+    '<div class="form-row">'+
+      '<div class="field"><label>Name</label><input type="text" id="nsName" placeholder="e.g. Apple" style="width:150px;"></div>'+
+      '<div class="field"><label>Ticker (optional)</label><input type="text" id="nsTicker" placeholder="AAPL" style="width:110px;"></div>'+
+      '<button class="sec" id="nsLookupBtn" type="button">Look up</button>'+
+      '<div class="field"><label>Target %</label><input type="number" id="nsPct" step="0.1" placeholder="0" style="width:85px;"></div>'+
+      '<div class="field"><label>Share price ('+sym+')</label><input type="number" id="nsSharePrice" step="0.01" placeholder="0.00" style="width:115px;"></div>'+
+      '<div class="field"><label>Min. buy-in ('+sym+')</label><input type="number" id="nsMin" step="0.01" placeholder="0" style="width:110px;"></div>'+
+      '<div class="field"><label>Type</label><select id="nsType"><option value="standard">Standard</option><option value="opportunistic">Opportunistic</option></select></div>'+
+      '<button id="addSplitBtn">Add</button>'+
+    '</div>'+
+    '<div id="nsLookupStatus" class="status busy" style="display:none;"></div>'+
+    '<p class="note">Give a split a <strong>ticker</strong> and the agent keeps its share price current on every sync. Execution then buys whole-share multiples and keeps the remainder banked. Leave the ticker blank for flexible-amount splits.</p></div>';
+
+  html+='<div class="card"><div class="card-title">'+escHtml(cat.name)+' splits</div>';
+  if(cat.splits.length===0){
+    html+='<div class="empty">No splits yet \u2014 add your first one above.</div>';
+  }else{
+    html+='<div class="table-wrap"><table><thead><tr><th>Name</th><th>Ticker</th><th class="r">%</th><th class="r">Share price</th><th class="r">Min. buy-in</th><th>Status</th><th class="r">Banked / Debt</th><th></th></tr></thead><tbody>';
+    cat.splits.forEach(function(s){
+      var price=s.sharePrice||0,b=s.banked||0,status;
+      if(s.type==='opportunistic'){
+        status=(s.debt||0)>0?'<span class="badge opp">Paying debt</span>':(b>0?'<span class="badge opp">Banked</span>':'<span class="badge opp">Opportunistic</span>');
+      }else{
+        status=isReady(s)?'<span class="badge rdy">Ready</span>':'<span class="badge std">Accumulating</span>';
+      }
+      var bal;
+      if(s.type==='opportunistic'){
+        bal=(s.debt||0)>0?'<span style="color:var(--warn);">'+fmtC(s.debt||0,sym)+' debt</span>':fmtC(b,sym)+' banked';
+      }else{
+        bal=fmtC(b,sym);
+        var thr=price>0?price:(s.min||0);
+        if(thr>0){
+          var pg=Math.min(100,(b/thr)*100);
+          bal+='<div class="prog"><div class="prog-fill'+(pg>=100?' over':'')+'" style="width:'+pg+'%;"></div></div>';
+          if(price>0&&b>=price){
+            var n=Math.floor(b/price);
+            bal+='<div style="font-family:var(--mono);font-size:10.5px;color:var(--accent);margin-top:3px;">'+n+' share'+(n!==1?'s':'')+' available</div>';
+          }
+        }
+      }
+      var priceCell=price>0?fmtC(price,sym):'\u2014';
+      if(price>0&&s.priceUpdatedAt){
+        var age=(Date.now()-new Date(s.priceUpdatedAt).getTime())/36e5;
+        priceCell+='<div style="margin-top:3px;"><span class="badge '+(age<24?'live':'stale')+'">'+(age<1?'just now':(age<24?Math.round(age)+'h ago':Math.round(age/24)+'d ago'))+'</span></div>';
+      }
+      var isRm=ui.pendingRemoveSplit&&ui.pendingRemoveSplit.catId===cat.id&&ui.pendingRemoveSplit.splitId===s.id;
+      html+='<tr>'+
+        '<td><strong>'+escHtml(s.name)+'</strong></td>'+
+        '<td>'+(s.ticker?'<span class="badge tkr">'+escHtml(s.ticker)+'</span>':'<span class="note">\u2014</span>')+'</td>'+
+        '<td class="r">'+fmtPct(s.pct)+'</td>'+
+        '<td class="r">'+priceCell+'</td>'+
+        '<td class="r">'+(s.min>0?fmtC(s.min,sym):'\u2014')+'</td>'+
+        '<td>'+status+'</td>'+
+        '<td class="r">'+bal+'</td>'+
+        '<td><div class="row-acts">'+
+          '<button class="sec sm" data-es="'+s.id+'">Edit</button>'+
+          '<button class="dng sm" data-rs="'+s.id+'" style="'+(isRm?'background:var(--warn);color:#fff;border-color:var(--warn);':'')+'">'+(isRm?'Confirm?':'Remove')+'</button>'+
+        '</div></td></tr>';
+    });
+    html+='</tbody></table></div>';
+    var st=splitPctSum(cat);
+    html+='<div class="pct-disp '+(Math.abs(st-100)<0.01?'ok':'bad')+'">Split total: '+fmtPct(st)+(Math.abs(st-100)<0.01?' &mdash; fully allocated.':' &mdash; must reach 100%.')+'</div>';
+  }
+  html+='</div>';
+
+  var isReset=ui.pendingResetCat===cat.id;
+  html+='<div class="card"><div class="card-title"><span>Reset category</span>'+
+    '<button class="dng sm" id="resetCatBtn" style="'+(isReset?'background:var(--warn);color:#fff;border-color:var(--warn);':'')+'">'+
+    (isReset?'Confirm?':'Clear history &amp; balances')+'</button></div>'+
+    '<p class="note">Zeroes all banked balances and debt and clears this category\'s history. Splits, tickers and prices are kept.</p></div>';
+
+  sp.innerHTML=html;
+  document.getElementById('addSplitBtn').addEventListener('click',function(){addSplit(cat);});
+  document.getElementById('nsLookupBtn').addEventListener('click',function(){runAddFormLookup(cat);});
+  document.getElementById('refreshPricesBtn').addEventListener('click',function(){
+    var el=document.getElementById('nsLookupStatus');
+    el.style.display='block';el.className='status busy';el.textContent='Syncing prices...';
+    fetchMarketData().then(function(r){
+      if(r.error){el.className='status bad';el.textContent='Failed: '+r.error;return;}
+      renderCatPanel(cat);
+      showToast(r.prices+' price'+(r.prices!==1?'s':'')+' updated.');
+    });
+  });
+  sp.querySelectorAll('[data-es]').forEach(function(b){b.addEventListener('click',function(){openEditSplitModal(cat.id,b.dataset.es);});});
+  sp.querySelectorAll('[data-rs]').forEach(function(b){b.addEventListener('click',function(){handleRemoveSplit(cat,b.dataset.rs);});});
+  document.getElementById('resetCatBtn').addEventListener('click',function(){handleResetCat(cat);});
+}
+
+function runAddFormLookup(cat){
+  var q=(document.getElementById('nsTicker').value||document.getElementById('nsName').value||'').trim();
+  var el=document.getElementById('nsLookupStatus');
+  if(!q){el.style.display='block';el.className='status bad';el.textContent='Type a ticker or company name first.';return;}
+  el.style.display='block';el.className='status busy';el.textContent='Resolving "'+q+'" via the lookup agent...';
+  lookupTicker(q).then(function(d){
+    var m=d.match;
+    document.getElementById('nsTicker').value=m.ticker;
+    if(!document.getElementById('nsName').value.trim()&&m.name)document.getElementById('nsName').value=m.name;
+    var msg=m.ticker+(m.name?' \u2014 '+m.name:'')+(m.exchange?' ('+m.exchange+')':'');
+    if(m.price&&m.currency){
+      var price=m.price;
+      if(m.currency!==cat.currency){
+        var conv=convertPrice(price,m.currency,cat.currency,ui.fetchedRates,config.baseCurrency);
+        if(conv!==null){
+          msg+=' \u2014 '+fmtC(m.price,m.currency)+' \u2192 '+fmtC(conv,cat.currency);
+          price=conv;
+        }else{
+          msg+=' \u2014 quoted in '+m.currency+'; no rate to '+cat.currency+' yet, sync market data then retry.';
+          price=null;
+        }
+      }else{
+        msg+=' \u2014 '+fmtC(price,cat.currency);
+      }
+      if(price!==null)document.getElementById('nsSharePrice').value=Math.round(price*100)/100;
+    }
+    if(d.alternatives&&d.alternatives.length)msg+=' | Other listings: '+d.alternatives.map(function(a){return a.ticker;}).join(', ');
+    el.className='status ok';el.textContent=msg;
+  }).catch(function(e){
+    el.className='status bad';el.textContent='Lookup failed: '+e.message;
+  });
+}
+
+function addSplit(cat){
+  var name=document.getElementById('nsName').value.trim();
+  var ticker=document.getElementById('nsTicker').value.trim().toUpperCase();
+  var pct=parseFloat(document.getElementById('nsPct').value);
+  var min=parseFloat(document.getElementById('nsMin').value);
+  var price=parseFloat(document.getElementById('nsSharePrice').value)||0;
+  var type=document.getElementById('nsType').value;
+  if(!name){showToast('Give the split a name.');return;}
+  if(isNaN(pct)||pct<=0){showToast('Target % must be greater than 0.');return;}
+  if(type==='opportunistic'&&getOpp(cat)){showToast('This category already has an opportunistic split.');return;}
+  if(isNaN(min)||min<0)min=0;
+  if(price>0&&min<price)min=price;
+  cat.splits.push({id:genId(),name:name,ticker:type==='opportunistic'?'':ticker,pct:pct,min:min,
+    sharePrice:type==='opportunistic'?0:price,type:type,banked:0,debt:0,
+    priceUpdatedAt:price>0?new Date().toISOString():null});
+  saveState();renderCatPanel(cat);showToast('Split added.');
+}
+
+function handleRemoveSplit(cat,splitId){
+  var pend=ui.pendingRemoveSplit;
+  if(pend&&pend.catId===cat.id&&pend.splitId===splitId){
+    ui.pendingRemoveSplit=null;
+    cat.splits=cat.splits.filter(function(s){return s.id!==splitId;});
+    saveState();renderCatPanel(cat);showToast('Split removed.');
+  }else{
+    ui.pendingRemoveSplit={catId:cat.id,splitId:splitId};renderCatPanel(cat);
+    setTimeout(function(){
+      var p=ui.pendingRemoveSplit;
+      if(p&&p.catId===cat.id&&p.splitId===splitId){ui.pendingRemoveSplit=null;if(ui.activeTab===cat.id)renderCatPanel(cat);}
+    },4000);
+  }
+}
+
+function openEditSplitModal(catId,splitId){
+  var cat=getCat(catId),s=cat?getSplit(cat,splitId):null;if(!s)return;
+  ui.editingSplit={catId:catId,splitId:splitId};
+  document.getElementById('esSplitName').value=s.name;
+  document.getElementById('esSplitTicker').value=s.ticker||'';
+  document.getElementById('esSplitPct').value=s.pct;
+  document.getElementById('esSplitMin').value=s.min;
+  document.getElementById('esSplitSharePrice').value=s.sharePrice||'';
+  document.getElementById('esSplitMinLabel').textContent='Min. buy-in ('+cat.currency+')';
+  document.getElementById('esSplitSharePriceLabel').textContent='Share price ('+cat.currency+', optional)';
+  document.getElementById('esLookupStatus').textContent='';
+  var hide=s.type==='opportunistic';
+  document.getElementById('esTickerField').style.display=hide?'none':'';
+  document.getElementById('esSharePriceField').style.display=hide?'none':'';
+  document.getElementById('editSplitModal').classList.add('show');
+}
+function closeEditSplitModal(){document.getElementById('editSplitModal').classList.remove('show');ui.editingSplit=null;}
+function saveEditSplit(){
+  if(!ui.editingSplit)return;
+  var cat=getCat(ui.editingSplit.catId),s=cat?getSplit(cat,ui.editingSplit.splitId):null;if(!s)return;
+  var name=document.getElementById('esSplitName').value.trim();
+  var ticker=document.getElementById('esSplitTicker').value.trim().toUpperCase();
+  var pct=parseFloat(document.getElementById('esSplitPct').value);
+  var min=parseFloat(document.getElementById('esSplitMin').value);
+  var price=parseFloat(document.getElementById('esSplitSharePrice').value)||0;
+  if(name)s.name=name;
+  s.ticker=s.type==='opportunistic'?'':ticker;
+  if(!isNaN(pct)&&pct>0)s.pct=pct;
+  if(!isNaN(min)&&min>=0)s.min=min;
+  if(price!==(s.sharePrice||0))s.priceUpdatedAt=price>0?new Date().toISOString():null;
+  s.sharePrice=s.type==='opportunistic'?0:price;
+  if(s.sharePrice>0&&s.min<s.sharePrice)s.min=s.sharePrice;
+  saveState();closeEditSplitModal();renderCatPanel(cat);showToast('Split updated.');
+}
+
+function handleResetCat(cat){
+  if(ui.pendingResetCat===cat.id){
+    ui.pendingResetCat=null;
+    cat.history=[];cat.splits.forEach(function(s){s.banked=0;s.debt=0;});
+    saveState();renderCatPanel(cat);showToast('History and balances cleared.');
+  }else{
+    ui.pendingResetCat=cat.id;renderCatPanel(cat);
+    setTimeout(function(){if(ui.pendingResetCat===cat.id){ui.pendingResetCat=null;if(ui.activeTab===cat.id)renderCatPanel(cat);}},4000);
+  }
+}
+
+// ============================================================
+// HISTORY
+// ============================================================
+function renderHistory(cat){
+  var sp=document.getElementById('subPanel'),sym=cat.currency;
+  if(cat.history.length===0){
+    sp.innerHTML='<div class="card"><div class="empty">No history yet.<br>Apply income from the Overview tab to see entries here.</div></div>';
+    return;
+  }
+  var html='';
+  cat.history.forEach(function(rec){
+    var ds=new Date(rec.date).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'});
+    var title='',body='';
+    if(rec.income!==undefined){
+      title='Income applied \u2014 '+fmtC(rec.income,sym);
+      body=rec.contributions.map(function(c){
+        return '<div class="hline"><span class="hn">'+escHtml(c.name)+(c.note?' <span class="note">\u2014 '+escHtml(c.note)+'</span>':'')+'</span><span class="hv">'+fmtC(c.amount,sym)+'</span></div>';
+      }).join('');
+      if(rec.leftover)body+='<div class="hline"><span class="hn">Leftover \u2192 opportunistic</span><span class="hv">'+fmtC(rec.leftover,sym)+'</span></div>';
+      if(rec.rate)body+='<div class="hline"><span class="hn">Exchange rate used</span><span class="hv">1 '+config.baseCurrency+' = '+rec.rate+' '+sym+'</span></div>';
+      if(rec.feeILS>0)body+='<div class="hline"><span class="hn">Fee deducted</span><span class="hv">'+fmtILS(rec.feeILS)+'</span></div>';
+      if(rec.ilsSlice)body+='<div class="hline"><span class="hn">Base-currency slice</span><span class="hv">'+fmtILS(rec.ilsSlice)+'</span></div>';
+      if(rec.note)body+='<div class="hline"><span class="hn">Note</span><span class="hv">'+escHtml(rec.note)+'</span></div>';
+    }else if(rec.oppSpend){
+      title='Opportunistic spend \u2014 '+fmtC(rec.oppSpend.amount,sym);
+      body='<div class="hline"><span class="hn">Note</span><span class="hv">'+(rec.oppSpend.note?escHtml(rec.oppSpend.note):'\u2014')+'</span></div>'+
+           '<div class="hline"><span class="hn">From banked balance</span><span class="hv">'+fmtC(rec.oppSpend.fromBanked,sym)+'</span></div>'+
+           '<div class="hline"><span class="hn">Added to debt (incl. cost)</span><span class="hv">'+fmtC(rec.oppSpend.newDebt,sym)+'</span></div>';
+    }else if(rec.execution){
+      var ex=rec.execution;
+      if(ex.shares&&ex.sharePrice){
+        title='Executed \u2014 '+ex.shares+' share'+(ex.shares!==1?'s':'')+' of '+escHtml(ex.ticker||ex.name);
+        body='<div class="hline"><span class="hn">Shares bought</span><span class="hv">'+ex.shares+'</span></div>'+
+             '<div class="hline"><span class="hn">Price per share</span><span class="hv">'+fmtC(ex.sharePrice,sym)+'</span></div>'+
+             '<div class="hline"><span class="hn">Total invested</span><span class="hv">'+fmtC(ex.amount,sym)+'</span></div>'+
+             (ex.remainder>0?'<div class="hline"><span class="hn">Remainder kept banked</span><span class="hv">'+fmtC(ex.remainder,sym)+'</span></div>':'');
+      }else{
+        title='Executed \u2014 '+escHtml(ex.name);
+        body='<div class="hline"><span class="hn">Amount invested</span><span class="hv">'+fmtC(ex.amount,sym)+'</span></div>';
+      }
+    }
+    if(!title)return;
+    html+='<details class="hist-item"><summary><span class="hi-title">'+title+'</span><span class="hi-meta">'+ds+'</span></summary><div class="hist-body">'+body+'</div></details>';
+  });
+  sp.innerHTML=html;
+}
+
+// ============================================================
+// WIRE MODALS
+// ============================================================
+function wireModals(){
+  document.getElementById('fetchMarketBtn').addEventListener('click',runMarketRefresh);
+  document.getElementById('incomeModalCancelBtn').addEventListener('click',closeIncomeModal);
+  document.getElementById('incomeModalApplyBtn').addEventListener('click',applyIncome);
+  document.getElementById('incomeTotalILS').addEventListener('input',function(){
+    var qi=document.getElementById('quickILS');if(qi)qi.value=this.value;
+    var tbody=document.getElementById('incomeTableBody');if(!tbody)return;
+    tbody.querySelectorAll('tr[data-cat-id]').forEach(function(tr){if(tr._recalc)tr._recalc();});
+  });
+
+  document.getElementById('catModalCancelBtn').addEventListener('click',closeCatModal);
+  document.getElementById('catModalSaveBtn').addEventListener('click',saveCatModal);
+
+  document.getElementById('esSplitCancelBtn').addEventListener('click',closeEditSplitModal);
+  document.getElementById('esSplitSaveBtn').addEventListener('click',saveEditSplit);
+  document.getElementById('esLookupBtn').addEventListener('click',function(){
+    if(!ui.editingSplit)return;
+    var cat=getCat(ui.editingSplit.catId);if(!cat)return;
+    var q=(document.getElementById('esSplitTicker').value||document.getElementById('esSplitName').value||'').trim();
+    var el=document.getElementById('esLookupStatus');
+    if(!q){el.textContent='Type a ticker or company name first.';return;}
+    el.textContent='Resolving...';
+    lookupTicker(q).then(function(d){
+      var m=d.match;
+      document.getElementById('esSplitTicker').value=m.ticker;
+      var txt=m.ticker+(m.name?' \u2014 '+m.name:'');
+      if(m.price&&m.currency){
+        var price=m.price;
+        if(m.currency!==cat.currency){
+          var conv=convertPrice(price,m.currency,cat.currency,ui.fetchedRates,config.baseCurrency);
+          price=(conv!==null)?conv:null;
+        }
+        if(price!==null){
+          document.getElementById('esSplitSharePrice').value=Math.round(price*100)/100;
+          txt+=' \u2014 '+fmtC(price,cat.currency);
+        }else{
+          txt+=' \u2014 quoted in '+m.currency+', no rate available yet.';
+        }
+      }
+      el.textContent=txt;
+    }).catch(function(e){el.textContent='Lookup failed: '+e.message;});
+  });
+
+  document.getElementById('execCancelBtn').addEventListener('click',closeExecModal);
+  document.getElementById('execConfirmBtn').addEventListener('click',confirmExec);
+
+  ['incomeModal','catModal','editSplitModal','execModal'].forEach(function(id){
+    var ov=document.getElementById(id);
+    ov.addEventListener('click',function(e){if(e.target===ov)ov.classList.remove('show');});
+  });
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'){
+      document.querySelectorAll('.modal-overlay.show').forEach(function(o){o.classList.remove('show');});
+    }
+  });
+}
+
+// ============================================================
+// INIT
+// ============================================================
+function init(){
+  loadConfig();
+  loadState();
+  setPeriod();
+  populateCurrencySelect(document.getElementById('catModalCurrency'));
+  wireModals();
+  ui.fetchedRates[config.baseCurrency]=1;
+  renderTabs();
+  document.getElementById('panel-overview').classList.add('active');
+  renderOverview();
+}
+document.addEventListener('DOMContentLoaded',init);
+</script>
+</body>
+</html>

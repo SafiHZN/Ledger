@@ -1,0 +1,361 @@
+{
+  "name": "Ledger \u2014 Market Data",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ledger/market-data",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        300
+      ],
+      "webhookId": "ledger-market-data-hook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise whatever the Ledger app posted into a predictable shape.\nconst body = ($input.first().json.body) || $input.first().json || {};\n\nconst base = String(body.base || 'ILS').trim().toUpperCase();\n\nconst tickers = Array.isArray(body.tickers)\n  ? [...new Set(body.tickers\n      .filter(Boolean)\n      .map(t => String(t).trim().toUpperCase())\n      .filter(t => t.length > 0 && t.length <= 24))]\n  : [];\n\nconst currencies = Array.isArray(body.currencies)\n  ? [...new Set(body.currencies\n      .filter(Boolean)\n      .map(c => String(c).trim().toUpperCase())\n      .filter(c => /^[A-Z]{3}$/.test(c) && c !== base))]\n  : [];\n\nreturn [{\n  json: {\n    base,\n    tickers,\n    currencies,\n    tickerList: tickers.length ? tickers.join(', ') : 'none',\n    currencyList: currencies.length ? currencies.join(',') : '',\n    requestedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "parse-request",
+      "name": "Parse Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.frankfurter.app/latest?from={{ $json.base }}{{ $json.currencyList ? '&to=' + $json.currencyList : '' }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "fx-frankfurter",
+      "name": "FX via Frankfurter",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -440,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Frankfurter is the cheap deterministic source. Work out what it could not answer,\n// and hand only the gaps to the FX agent so we do not burn SerpAPI calls needlessly.\nconst req = $('Parse Request').first().json;\n\nlet rates = {};\ntry {\n  const fx = $input.first().json || {};\n  if (fx && fx.rates && typeof fx.rates === 'object') rates = { ...fx.rates };\n} catch (e) { rates = {}; }\n\n// Drop anything non-numeric or nonsensical\nfor (const k of Object.keys(rates)) {\n  const v = Number(rates[k]);\n  if (!isFinite(v) || v <= 0) delete rates[k]; else rates[k] = v;\n}\n\nconst missing = req.currencies.filter(c => rates[c] === undefined);\n\nreturn [{\n  json: {\n    base: req.base,\n    tickers: req.tickers,\n    tickerList: req.tickerList,\n    currencies: req.currencies,\n    rates,\n    missing,\n    missingList: missing.length ? missing.join(', ') : 'none'\n  }\n}];"
+      },
+      "id": "fx-gap-check",
+      "name": "FX Gap Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Base currency: {{ $json.base }}\nCurrencies still missing a rate: {{ $json.missingList }}\n\nIf the missing list is exactly \"none\", return {\"rates\": []} immediately and do not call any tool.\n\nOtherwise, for each missing currency, search for the current exchange rate and report how many\nunits of that currency equal ONE unit of the base currency ({{ $json.base }}).\nExample: if 1 ILS = 0.27 USD, then for USD you return rate 0.27.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a foreign-exchange data agent for a personal investment ledger.\n\nRules:\n- Use the SerpAPI search tool to find live rates. A query shaped like \"1 ILS to USD exchange rate\" works well.\n- Always express the rate as: how many units of the TARGET currency equal ONE unit of the BASE currency.\n- If a search result gives you the inverse direction, invert it before reporting.\n- Never invent a rate. If you cannot find a trustworthy figure for a currency, omit that currency\n  from the array entirely rather than guessing.\n- Return numbers only, no currency symbols, no thousands separators.\n- Do not call any tool when the missing list is \"none\".",
+          "maxIterations": 12
+        }
+      },
+      "id": "fx-agent",
+      "name": "FX Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        20,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Tickers to price: {{ $('Parse Request').first().json.tickerList }}\n\nIf the list is exactly \"none\", return {\"quotes\": []} immediately and do not call any tool.\n\nOtherwise look up the latest trading price for each ticker and report the price together with the\ncurrency it is quoted in.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an equity market-data agent for a personal investment ledger.\n\nRules:\n- Use the SerpAPI search tool. A query shaped like \"AAPL stock price\" or \"VWCE.DE share price\"\n  usually surfaces a finance answer box with the current quote.\n- Report the price of ONE share, in the currency the instrument actually trades in. This matters:\n  a London listing may be quoted in GBX (pence) rather than GBP. If you see a GBX/pence quote,\n  convert to GBP by dividing by 100 and report GBP.\n- currency must be a 3-letter ISO code (USD, EUR, GBP, ILS, ...).\n- asOf should be an ISO 8601 timestamp if the source states one, otherwise null.\n- confidence: \"high\" when the price came from a finance answer box or an obvious market data\n  source, \"low\" when you had to infer it from prose.\n- Never invent a price. If a ticker cannot be resolved, omit it from the array entirely.\n- Prices are numbers only, no currency symbols, no thousands separators.\n- Do not call any tool when the ticker list is \"none\".",
+          "maxIterations": 12
+        }
+      },
+      "id": "quote-agent",
+      "name": "Quote Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        400,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge deterministic FX + agent FX + agent quotes into one flat payload for the app.\nconst requested = $('Parse Request').first().json;\nconst gap = $('FX Gap Check').first().json;\n\nconst rates = { ...(gap.rates || {}) };\nrates[requested.base] = 1;\n\nfunction unwrap(nodeName) {\n  try {\n    const j = $(nodeName).first().json || {};\n    return j.output && typeof j.output === 'object' ? j.output : j;\n  } catch (e) {\n    return {};\n  }\n}\n\n// --- FX agent fills the gaps Frankfurter could not ---\nconst fxOut = unwrap('FX Agent');\nconst fxArr = Array.isArray(fxOut.rates) ? fxOut.rates : [];\nfor (const r of fxArr) {\n  if (!r || !r.currency) continue;\n  const cur = String(r.currency).trim().toUpperCase();\n  const val = Number(r.rate);\n  if (/^[A-Z]{3}$/.test(cur) && isFinite(val) && val > 0 && rates[cur] === undefined) {\n    rates[cur] = val;\n  }\n}\n\n// --- Quote agent ---\nconst qOut = unwrap('Quote Agent');\nconst qArr = Array.isArray(qOut.quotes) ? qOut.quotes : [];\nconst prices = {};\nfor (const q of qArr) {\n  if (!q || !q.ticker) continue;\n  const tk = String(q.ticker).trim().toUpperCase();\n  const val = Number(q.price);\n  if (!isFinite(val) || val <= 0) continue;\n  prices[tk] = {\n    price: val,\n    currency: q.currency ? String(q.currency).trim().toUpperCase() : null,\n    name: q.name || null,\n    exchange: q.exchange || null,\n    asOf: q.asOf || null,\n    confidence: q.confidence || null\n  };\n}\n\nconst missingRates = requested.currencies.filter(c => rates[c] === undefined);\nconst missingPrices = requested.tickers.filter(t => !prices[t]);\n\nreturn [{\n  json: {\n    ok: true,\n    base: requested.base,\n    fetchedAt: new Date().toISOString(),\n    rates,\n    prices,\n    missingRates,\n    missingPrices,\n    source: {\n      fx: 'frankfurter -> serpapi agent fallback',\n      quotes: 'serpapi agent'\n    }\n  }\n}];"
+      },
+      "id": "build-response",
+      "name": "Build Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "respond-to-ledger",
+      "name": "Respond to Ledger",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1000,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "openai-chat-model",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        140,
+        540
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_OPENAI_CRED_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "serpapi",
+      "name": "SerpAPI",
+      "type": "@n8n/n8n-nodes-langchain.toolSerpApi",
+      "typeVersion": 1,
+      "position": [
+        320,
+        540
+      ],
+      "credentials": {
+        "serpApi": {
+          "id": "REPLACE_SERPAPI_CRED_ID",
+          "name": "SerpAPI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"rates\": [\n    {\n      \"currency\": \"USD\",\n      \"rate\": 0.271\n    }\n  ]\n}"
+      },
+      "id": "fx-output",
+      "name": "FX Output",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        -40,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"quotes\": [\n    {\n      \"ticker\": \"AAPL\",\n      \"name\": \"Apple Inc.\",\n      \"price\": 212.45,\n      \"currency\": \"USD\",\n      \"exchange\": \"NASDAQ\",\n      \"asOf\": \"2026-08-11T15:30:00Z\",\n      \"confidence\": \"high\"\n    }\n  ]\n}"
+      },
+      "id": "quote-output",
+      "name": "Quote Output",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        520,
+        540
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Request": {
+      "main": [
+        [
+          {
+            "node": "FX via Frankfurter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FX via Frankfurter": {
+      "main": [
+        [
+          {
+            "node": "FX Gap Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FX Gap Check": {
+      "main": [
+        [
+          {
+            "node": "FX Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FX Agent": {
+      "main": [
+        [
+          {
+            "node": "Quote Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Agent": {
+      "main": [
+        [
+          {
+            "node": "Build Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "FX Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Quote Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SerpAPI": {
+      "ai_tool": [
+        [
+          {
+            "node": "FX Agent",
+            "type": "ai_tool",
+            "index": 0
+          },
+          {
+            "node": "Quote Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FX Output": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "FX Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quote Output": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Quote Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "ledger"
+  },
+  "tags": []
+}

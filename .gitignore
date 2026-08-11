@@ -1,0 +1,43 @@
+# ---- OS cruft ----
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ---- Editors / IDEs ----
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+*.sublime-workspace
+
+# ---- Secrets / local config ----
+# Never commit real n8n webhook URLs, shared keys or API credentials.
+.env
+.env.*
+!.env.example
+config.local.js
+ledger.config.local.js
+
+# ---- Logs / temp ----
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.cache/
+tmp/
+
+# ---- Build output / deps ----
+# Nothing here today: the app is a single no-build HTML file, deliberately.
+# Left in place so adding tooling later does not accidentally commit artefacts.
+node_modules/
+dist/
+build/
+.parcel-cache/
