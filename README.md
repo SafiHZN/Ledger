@@ -130,6 +130,11 @@ banked $430, price $190  →  2 shares = $380,  $50 stays banked in that split
 The remainder is *not* swept to the opportunistic split — it compounds toward the next purchase.
 Splits without a share price keep the old behaviour, where the difference routes to opportunistic.
 
+**Undoing an income.** **Undo** next to the latest entry on the Overview tab puts every balance and debt
+back to what it was and removes the entry from the history. It is refused if a split was marked as
+executed or an opportunistic spend was logged after that income, because that money has already moved.
+Income applied before this feature existed can't be undone.
+
 **Price currency mismatch.** If the agent returns a price in USD but the category runs in EUR, the
 app converts using the fetched rates before storing. If no conversion path exists, that ticker is
 skipped and named in the status line rather than silently written wrong.
