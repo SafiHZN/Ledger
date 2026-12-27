@@ -170,6 +170,10 @@ td.r,th.r{text-align:right;font-family:var(--mono);}
 .cat-hdr{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:4px;font-size:12.5px;font-family:var(--mono);opacity:0;transition:opacity .25s;z-index:100;pointer-events:none;max-width:90vw;text-align:center;}
 .toast.show{opacity:1;}
+.save-warn{position:sticky;top:0;z-index:40;display:none;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn);border-radius:3px;padding:12px 16px;margin-bottom:16px;font-size:12.5px;}
+.save-warn.show{display:flex;}
+.save-warn .txt{flex:1 1 320px;}
+.save-warn .acts{display:flex;gap:8px;flex-wrap:wrap;}
 
 @media(max-width:680px){
   .strip{grid-template-columns:repeat(2,1fr);}
@@ -183,6 +187,13 @@ td.r,th.r{text-align:right;font-family:var(--mono);}
 </head>
 <body>
 <div id="app">
+  <div class="save-warn" id="saveWarn" role="alert">
+    <div class="txt"><strong>Your latest changes are not saved.</strong> This browser refused to store them. They are still on this page, so don't enter them again. Export a backup before you close or reload it.</div>
+    <div class="acts">
+      <button class="sm" id="saveRetryBtn">Try saving again</button>
+      <button class="sec sm" id="saveExportBtn">Export data (.json)</button>
+    </div>
+  </div>
   <div class="ledger-head">
     <div>
       <h1>Ledger</h1>
@@ -286,6 +297,21 @@ td.r,th.r{text-align:right;font-family:var(--mono);}
   </div>
 </div>
 
+<!-- Import confirmation modal -->
+<div class="modal-overlay" id="importModal">
+  <div class="modal">
+    <h3>Replace your current data?</h3>
+    <p>Importing replaces everything in Ledger with the contents of this backup. This can't be undone.</p>
+    <p class="note" id="importCurrent"></p>
+    <p class="note" id="importIncoming"></p>
+    <div class="modal-foot">
+      <button class="sec" id="importCancelBtn">Cancel</button>
+      <button class="sec" id="importExportBtn">Export current data first</button>
+      <button class="dng" id="importConfirmBtn">Replace my data</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -343,7 +369,8 @@ var ui = {
   activeTab:'overview', subTabs:{},
   pendingRemoveSplit:null, pendingRemoveCat:null, pendingResetCat:null, pendingResetAll:false,
   editingSplit:null, editingCat:null, executingSplit:null,
-  fetchedRates:{}, marketBusy:false
+  fetchedRates:{}, marketBusy:false,
+  saveFailed:false, pendingImport:null
 };
 
 // ============================================================
@@ -356,7 +383,8 @@ function loadConfig(){
   }catch(e){console.warn('Config load failed',e);}
 }
 function saveConfig(){
-  try{localStorage.setItem(CONFIG_KEY,JSON.stringify(config));}catch(e){console.warn('Config save failed',e);}
+  try{localStorage.setItem(CONFIG_KEY,JSON.stringify(config));return true;}
+  catch(e){console.warn('Config save failed',e);return false;}
 }
 function loadState(){
   try{
@@ -364,8 +392,19 @@ function loadState(){
     if(raw){var p=JSON.parse(raw);if(p&&Array.isArray(p.categories))state=migrate(p);}
   }catch(e){console.warn('State load failed',e);}
 }
+function writeState(s){
+  try{localStorage.setItem(STORAGE_KEY,JSON.stringify(s));return true;}
+  catch(e){console.warn('State save failed',e);return false;}
+}
+function setSaveFailed(failed){
+  ui.saveFailed=failed;
+  document.getElementById('saveWarn').classList.toggle('show',failed);
+}
+// On failure the changes stay in memory and the warning stays up until a save works.
 function saveState(){
-  try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(e){console.warn('State save failed',e);}
+  var ok=writeState(state);
+  setSaveFailed(!ok);
+  return ok;
 }
 function migrate(p){
   p.version=APP_VERSION;
@@ -404,6 +443,8 @@ function showToast(m){
   clearTimeout(t._h);
   t._h=setTimeout(function(){t.classList.remove('show');},3000);
 }
+// Success message for an action that called saveState()
+function showSaved(m){showToast(ui.saveFailed?'Not saved. See the warning at the top of the page.':m);}
 function getCat(id){return state.categories.find(function(c){return c.id===id;});}
 function getSplit(cat,id){return cat.splits.find(function(s){return s.id===id;});}
 function getOpp(cat){return cat.splits.find(function(s){return s.type==='opportunistic';});}
@@ -490,7 +531,7 @@ function fetchMarketData(){
   }
   return p.then(function(payload){
     var res=applyMarketData(payload);
-    res.warning=payload.warning||null;
+    res.warning=[payload.warning,res.saved?'':'Not saved in this browser.'].filter(Boolean).join(' ')||null;
     res.degraded=!!payload.degraded;
     return res;
   }).catch(function(err){
@@ -553,7 +594,7 @@ function applyMarketData(payload){
     degraded:!!payload.degraded,
     missingRates:summary.missingRates, missingPrices:summary.missingPrices
   };
-  saveState();
+  summary.saved=saveState();
   return summary;
 }
 
@@ -773,7 +814,9 @@ function renderSettings(){
     config.apiKey=document.getElementById('cfgApiKey').value;
     config.baseCurrency=document.getElementById('cfgBase').value;
     config.autoFetch=document.getElementById('cfgAutoFetch').checked;
-    saveConfig();showToast('Settings saved.');renderSettings();
+    var saved=saveConfig();
+    showToast(saved?'Settings saved.':'Settings not saved: this browser refused to store them. They apply until you close or reload the page.');
+    renderSettings();
   });
 
   document.getElementById('testCfgBtn').addEventListener('click',function(){
@@ -831,20 +874,44 @@ function importData(e){
       var p=JSON.parse(rd.result);
       var s=p.state||p;
       if(!s||!Array.isArray(s.categories))throw new Error('Not a Ledger backup.');
-      state=migrate(s);saveState();
-      ui.activeTab='overview';renderTabs();switchTab('overview');
-      showToast('Data imported.');
+      s=migrate(s);
+      if(state.categories.length||state.globalHistory.length)openImportModal(s,p.exportedAt);
+      else applyImport(s);
     }catch(err){showToast('Import failed: '+err.message);}
   };
   rd.readAsText(f);
   e.target.value='';
+}
+function describeData(s){
+  var n=s.categories.length,h=s.globalHistory.length;
+  return n+(n===1?' category':' categories')+', '+h+(h===1?' income entry':' income entries');
+}
+function openImportModal(s,exportedAt){
+  var d=new Date(exportedAt||NaN);
+  ui.pendingImport=s;
+  document.getElementById('importCurrent').textContent='Current data: '+describeData(state)+'.';
+  document.getElementById('importIncoming').textContent='This backup: '+describeData(s)+(isNaN(d.getTime())?'':', exported '+d.toLocaleString())+'.';
+  document.getElementById('importModal').classList.add('show');
+  document.getElementById('importCancelBtn').focus();
+}
+function closeImportModal(){document.getElementById('importModal').classList.remove('show');ui.pendingImport=null;}
+function confirmImport(){
+  var s=ui.pendingImport;if(!s)return;
+  closeImportModal();applyImport(s);
+}
+// Store the backup before switching to it, so a failed save leaves the current data in place.
+function applyImport(s){
+  if(!writeState(s)){showToast('Import failed: this browser refused to save it. Your current data is unchanged.');return;}
+  state=s;setSaveFailed(false);
+  ui.activeTab='overview';renderTabs();switchTab('overview');
+  showToast('Data imported.');
 }
 function handleResetAll(){
   if(ui.pendingResetAll){
     ui.pendingResetAll=false;
     state={version:APP_VERSION,categories:[],globalHistory:[],lastSync:null};
     saveState();ui.activeTab='overview';renderTabs();switchTab('overview');
-    showToast('All data cleared.');
+    showSaved('All data cleared.');
   }else{
     ui.pendingResetAll=true;renderSettings();
     setTimeout(function(){if(ui.pendingResetAll){ui.pendingResetAll=false;if(ui.activeTab==='settings')renderSettings();}},4000);
@@ -888,7 +955,7 @@ function saveCatModal(){
   }
   saveState();closeCatModal();
   var sum=catPctSum();
-  showToast((wasEditing?'Category updated.':'Category added.')+(Math.abs(sum-100)<0.01?'':' Total is '+fmtPct(sum)+' \u2014 adjust to reach 100%.'));
+  showSaved((wasEditing?'Category updated.':'Category added.')+(Math.abs(sum-100)<0.01?'':' Total is '+fmtPct(sum)+' \u2014 adjust to reach 100%.'));
   renderTabs();renderOverview();
 }
 function handleRemoveCat(catId){
@@ -896,7 +963,7 @@ function handleRemoveCat(catId){
     ui.pendingRemoveCat=null;
     state.categories=state.categories.filter(function(c){return c.id!==catId;});
     if(ui.activeTab===catId)ui.activeTab='overview';
-    saveState();renderTabs();renderOverview();showToast('Category removed.');
+    saveState();renderTabs();renderOverview();showSaved('Category removed.');
   }else{
     ui.pendingRemoveCat=catId;renderOverview();
     setTimeout(function(){if(ui.pendingRemoveCat===catId){ui.pendingRemoveCat=null;if(ui.activeTab==='overview')renderOverview();}},4000);
@@ -908,7 +975,7 @@ function autoBalance(){
   state.categories.forEach(function(c){c.pct=each;});
   var diff=Math.round((100-catPctSum())*10)/10;
   if(Math.abs(diff)>0.001)state.categories[0].pct=Math.round((state.categories[0].pct+diff)*10)/10;
-  saveState();renderOverview();showToast('Categories balanced equally.');
+  saveState();renderOverview();showSaved('Categories balanced equally.');
 }
 
 // ============================================================
@@ -1066,7 +1133,7 @@ function applyIncome(){
   var qi=document.getElementById('quickILS');if(qi)qi.value='';
   renderOverview();
   if(ui.activeTab!=='overview'&&ui.activeTab!=='settings'){var c=getCat(ui.activeTab);if(c)renderCatPanel(c);}
-  showToast('Income applied to '+state.categories.length+(state.categories.length===1?' category.':' categories.'));
+  showSaved('Income applied to '+state.categories.length+(state.categories.length===1?' category.':' categories.'));
 }
 
 function applyCatIncome(cat,amount,rate,ilsSlice,feeILS){
@@ -1197,7 +1264,7 @@ function logOppSpend(cat){
   var newDebt=(amt-fromBanked)+cost;
   opp.debt=(opp.debt||0)+newDebt;
   cat.history.unshift({date:new Date().toISOString(),oppSpend:{amount:amt,cost:cost,note:note||null,fromBanked:fromBanked,newDebt:newDebt}});
-  saveState();renderCatPanel(cat);showToast('Spend logged.');
+  saveState();renderCatPanel(cat);showSaved('Spend logged.');
 }
 
 // ============================================================
@@ -1245,7 +1312,7 @@ function confirmExec(){
     }
     cat.history.unshift({date:new Date().toISOString(),execution:{name:s.name,amount:amt,currency:cat.currency}});
   }
-  saveState();closeExecModal();renderCatPanel(cat);showToast(s.name+' marked as executed.');
+  saveState();closeExecModal();renderCatPanel(cat);showSaved(s.name+' marked as executed.');
 }
 
 // ============================================================
@@ -1336,7 +1403,7 @@ function renderSplits(cat){
     fetchMarketData().then(function(r){
       if(r.error){el.className='status bad';el.textContent='Failed: '+r.error;return;}
       renderCatPanel(cat);
-      showToast(r.prices+' price'+(r.prices!==1?'s':'')+' updated.');
+      showSaved(r.prices+' price'+(r.prices!==1?'s':'')+' updated.');
     });
   });
   sp.querySelectorAll('[data-es]').forEach(function(b){b.addEventListener('click',function(){openEditSplitModal(cat.id,b.dataset.es);});});
@@ -1392,7 +1459,7 @@ function addSplit(cat){
   cat.splits.push({id:genId(),name:name,ticker:type==='opportunistic'?'':ticker,pct:pct,min:min,
     sharePrice:type==='opportunistic'?0:price,type:type,banked:0,debt:0,
     priceUpdatedAt:price>0?new Date().toISOString():null});
-  saveState();renderCatPanel(cat);showToast('Split added.');
+  saveState();renderCatPanel(cat);showSaved('Split added.');
 }
 
 function handleRemoveSplit(cat,splitId){
@@ -1400,7 +1467,7 @@ function handleRemoveSplit(cat,splitId){
   if(pend&&pend.catId===cat.id&&pend.splitId===splitId){
     ui.pendingRemoveSplit=null;
     cat.splits=cat.splits.filter(function(s){return s.id!==splitId;});
-    saveState();renderCatPanel(cat);showToast('Split removed.');
+    saveState();renderCatPanel(cat);showSaved('Split removed.');
   }else{
     ui.pendingRemoveSplit={catId:cat.id,splitId:splitId};renderCatPanel(cat);
     setTimeout(function(){
@@ -1442,14 +1509,14 @@ function saveEditSplit(){
   if(price!==(s.sharePrice||0))s.priceUpdatedAt=price>0?new Date().toISOString():null;
   s.sharePrice=s.type==='opportunistic'?0:price;
   if(s.sharePrice>0&&s.min<s.sharePrice)s.min=s.sharePrice;
-  saveState();closeEditSplitModal();renderCatPanel(cat);showToast('Split updated.');
+  saveState();closeEditSplitModal();renderCatPanel(cat);showSaved('Split updated.');
 }
 
 function handleResetCat(cat){
   if(ui.pendingResetCat===cat.id){
     ui.pendingResetCat=null;
     cat.history=[];cat.splits.forEach(function(s){s.banked=0;s.debt=0;});
-    saveState();renderCatPanel(cat);showToast('History and balances cleared.');
+    saveState();renderCatPanel(cat);showSaved('History and balances cleared.');
   }else{
     ui.pendingResetCat=cat.id;renderCatPanel(cat);
     setTimeout(function(){if(ui.pendingResetCat===cat.id){ui.pendingResetCat=null;if(ui.activeTab===cat.id)renderCatPanel(cat);}},4000);
@@ -1552,7 +1619,19 @@ function wireModals(){
   document.getElementById('execCancelBtn').addEventListener('click',closeExecModal);
   document.getElementById('execConfirmBtn').addEventListener('click',confirmExec);
 
-  ['incomeModal','catModal','editSplitModal','execModal'].forEach(function(id){
+  document.getElementById('importCancelBtn').addEventListener('click',closeImportModal);
+  document.getElementById('importExportBtn').addEventListener('click',exportData);
+  document.getElementById('importConfirmBtn').addEventListener('click',confirmImport);
+
+  document.getElementById('saveRetryBtn').addEventListener('click',function(){
+    showToast(saveState()?'Changes saved.':'Still not saved. Export a backup to keep your changes.');
+  });
+  document.getElementById('saveExportBtn').addEventListener('click',exportData);
+  window.addEventListener('beforeunload',function(e){
+    if(ui.saveFailed){e.preventDefault();e.returnValue='';}
+  });
+
+  ['incomeModal','catModal','editSplitModal','execModal','importModal'].forEach(function(id){
     var ov=document.getElementById(id);
     ov.addEventListener('click',function(e){if(e.target===ov)ov.classList.remove('show');});
   });
