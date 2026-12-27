@@ -367,7 +367,7 @@ var state = { version: APP_VERSION, categories: [], globalHistory: [], lastSync:
 
 var ui = {
   activeTab:'overview', subTabs:{},
-  pendingRemoveSplit:null, pendingRemoveCat:null, pendingResetCat:null, pendingResetAll:false,
+  pendingRemoveSplit:null, pendingRemoveCat:null, pendingResetCat:null, pendingResetAll:false, pendingUndoIncome:null,
   editingSplit:null, editingCat:null, executingSplit:null,
   fetchedRates:{}, marketBusy:false,
   saveFailed:false, pendingImport:null
@@ -625,7 +625,7 @@ function renderTabs(){
 }
 function switchTab(tabId){
   ui.activeTab=tabId;
-  ui.pendingRemoveSplit=null;ui.pendingRemoveCat=null;ui.pendingResetCat=null;ui.pendingResetAll=false;
+  ui.pendingRemoveSplit=null;ui.pendingRemoveCat=null;ui.pendingResetCat=null;ui.pendingResetAll=false;ui.pendingUndoIncome=null;
   document.getElementById('panel-overview').classList.toggle('active',tabId==='overview');
   document.getElementById('panel-settings').classList.toggle('active',tabId==='settings');
   document.getElementById('panel-category').classList.toggle('active',tabId!=='overview'&&tabId!=='settings');
@@ -724,11 +724,14 @@ function renderOverview(){
 
   if(state.globalHistory.length>0){
     html+='<div class="card"><div class="card-title">Recent income entries</div>';
-    state.globalHistory.slice(0,5).forEach(function(rec){
+    var undoBlocked=undoIncomeBlocker(),isUndo=ui.pendingUndoIncome===state.globalHistory[0].id;
+    state.globalHistory.slice(0,5).forEach(function(rec,i){
       var d=new Date(rec.date);
-      html+='<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--paper-2);">'+
-        '<span>'+d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+'</span>'+
+      html+='<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px dashed var(--paper-2);">'+
+        '<span>'+d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+
+          (i===0&&!undoBlocked?' <button class="dng sm" id="undoIncomeBtn" style="margin-left:10px;'+(isUndo?'background:var(--warn);color:#fff;border-color:var(--warn);':'')+'">'+(isUndo?'Confirm undo?':'Undo')+'</button>':'')+'</span>'+
         '<span style="font-family:var(--mono);">'+fmtILS(rec.totalILS)+'</span></div>';
+      if(i===0&&undoBlocked)html+='<p class="note" id="undoBlockedNote">'+escHtml(undoBlocked)+'</p>';
     });
     html+='</div>';
   }
@@ -740,6 +743,7 @@ function renderOverview(){
   });
   document.getElementById('addCatBtn').addEventListener('click',function(){openCatModal(null);});
   var ab=document.getElementById('autoBalBtn');if(ab)ab.addEventListener('click',autoBalance);
+  var ub=document.getElementById('undoIncomeBtn');if(ub)ub.addEventListener('click',handleUndoIncome);
   p.querySelectorAll('[data-go]').forEach(function(el){el.addEventListener('click',function(){switchTab(el.dataset.go);});});
   p.querySelectorAll('[data-edit-cat]').forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();openCatModal(b.dataset.editCat);});});
   p.querySelectorAll('[data-rm-cat]').forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();handleRemoveCat(b.dataset.rmCat);});});
@@ -1106,6 +1110,7 @@ function applyRatesToInputs(){
 function applyIncome(){
   var totalILS=parseFloat(document.getElementById('incomeTotalILS').value);
   if(isNaN(totalILS)||totalILS<=0){showToast('Enter a valid ILS amount.');return;}
+  var before=snapshotBalances();
 
   var rows=document.getElementById('incomeTableBody').querySelectorAll('tr[data-cat-id]');
   var globalRec={date:new Date().toISOString(),totalILS:totalILS,categories:[]};
@@ -1132,6 +1137,7 @@ function applyIncome(){
   if(!ok)return;
   pending.forEach(function(p){applyCatIncome(p.cat,p.netCur,p.rate,p.ilsSlice,p.feeILS);});
   state.globalHistory.unshift(globalRec);
+  makeUndoable(globalRec,before);
   saveState();closeIncomeModal();
   var qi=document.getElementById('quickILS');if(qi)qi.value='';
   renderOverview();
@@ -1173,6 +1179,68 @@ function applyCatIncome(cat,amount,rate,ilsSlice,feeILS){
     }
   }
   cat.history.unshift(rec);
+}
+
+// ============================================================
+// UNDO LAST INCOME
+// ============================================================
+// Balances of every split, keyed by category id and then split id
+function snapshotBalances(){
+  var snap={};
+  state.categories.forEach(function(cat){
+    snap[cat.id]={};
+    cat.splits.forEach(function(s){snap[cat.id][s.id]={banked:s.banked||0,debt:s.debt||0};});
+  });
+  return snap;
+}
+// Link an income to the entry it just added to each category's history, and keep the balances from before it.
+function makeUndoable(rec,before){
+  rec.id=genId();rec.before=before;
+  rec.categories.forEach(function(c){getCat(c.catId).history[0].incomeId=rec.id;});
+}
+function incomeIndex(cat,rec){return cat.history.findIndex(function(h){return h.incomeId===rec.id;});}
+
+// Why the last income can't be undone, or null if it can.
+// Only money moved after the income blocks it. Edits don't change balances, and a category or split
+// that was removed or cleared has nothing left to put back.
+function undoIncomeBlocker(){
+  var rec=state.globalHistory[0];
+  if(!rec)return 'There is no income to undo.';
+  if(!rec.id||!rec.before)return 'This income can\'t be undone because it was applied before Ledger had an undo.';
+  for(var i=0;i<state.categories.length;i++){
+    var cat=state.categories[i];
+    if(incomeIndex(cat,rec)<1)continue;
+    var next=cat.history[0];
+    var why=next.execution?'"'+next.execution.name+'" was marked as executed':(next.oppSpend?'an opportunistic spend was logged':'the balances changed');
+    return 'This income can\'t be undone because '+why+' in "'+cat.name+'" after it.';
+  }
+  return null;
+}
+function handleUndoIncome(){
+  var blocked=undoIncomeBlocker();
+  if(blocked){ui.pendingUndoIncome=null;renderOverview();showToast(blocked);return;}
+  var rec=state.globalHistory[0];
+  if(ui.pendingUndoIncome===rec.id){
+    ui.pendingUndoIncome=null;
+    undoLastIncome();
+  }else{
+    ui.pendingUndoIncome=rec.id;renderOverview();
+    setTimeout(function(){if(ui.pendingUndoIncome===rec.id){ui.pendingUndoIncome=null;if(ui.activeTab==='overview')renderOverview();}},4000);
+  }
+}
+function undoLastIncome(){
+  var rec=state.globalHistory.shift();
+  state.categories.forEach(function(cat){
+    if(incomeIndex(cat,rec)!==0)return;
+    cat.history.shift();
+    cat.splits.forEach(function(s){
+      var b=rec.before[cat.id][s.id];
+      if(b){s.banked=b.banked;s.debt=b.debt;}
+    });
+  });
+  var saved=saveState();
+  renderOverview();
+  showToast(saved===false?'Not saved. See the warning at the top of the page.':'Income of '+fmtILS(rec.totalILS)+' undone.');
 }
 
 // ============================================================
