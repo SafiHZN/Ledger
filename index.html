@@ -1042,8 +1042,10 @@ function applyIncome(){
 
   var rows=document.getElementById('incomeTableBody').querySelectorAll('tr[data-cat-id]');
   var globalRec={date:new Date().toISOString(),totalILS:totalILS,categories:[]};
+  var pending=[];
   var ok=true;
 
+  // Check every row before changing any balance, so a refusal leaves everything untouched.
   rows.forEach(function(tr){
     if(!ok)return;
     var cat=getCat(tr.getAttribute('data-cat-id'));if(!cat)return;
@@ -1056,11 +1058,12 @@ function applyIncome(){
     var fv=parseFloat(fa?fa.value:0)||0;
     var feeILS=(ft&&ft.value==='pct')?ilsSlice*(fv/100):fv;
     var netCur=Math.max(0,ilsSlice-feeILS)*rate;
-    applyCatIncome(cat,netCur,rate,ilsSlice,feeILS);
+    pending.push({cat:cat,netCur:netCur,rate:rate,ilsSlice:ilsSlice,feeILS:feeILS});
     globalRec.categories.push({catId:cat.id,name:cat.name,currency:cat.currency,ilsSlice:ilsSlice,rate:rate,feeILS:feeILS,netCur:netCur});
   });
 
   if(!ok)return;
+  pending.forEach(function(p){applyCatIncome(p.cat,p.netCur,p.rate,p.ilsSlice,p.feeILS);});
   state.globalHistory.unshift(globalRec);
   saveState();closeIncomeModal();
   var qi=document.getElementById('quickILS');if(qi)qi.value='';
