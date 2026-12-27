@@ -109,6 +109,8 @@ Everything is stored in `localStorage`:
 | `ledger_config_v1` | endpoint URLs, key, base currency, autofetch |
 
 Use **Settings → Backup → Export** before clearing site data or moving domains.
+**Import** replaces everything, so it asks first when there is data to lose. If the browser refuses to
+save a change, a warning stays at the top of the page until a save works.
 
 ---
 
